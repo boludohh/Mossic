@@ -22,26 +22,64 @@ cpu=armv7-a
 cpuflags=
 [[ "$ndk_triple" == "arm"* ]] && cpuflags="$cpuflags -mfpu=neon -mcpu=cortex-a8"
 
+# Mossic is an audio-only player: MpvPlayerAdapter sets vo=null, video=no and
+# audio-display=no, and the JNI bridge under app/src/main/jni has no video
+# renderer. Every audio decoder, demuxer, parser and audio filter this FFmpeg
+# provides is kept, because libmpv was chosen for its decoding coverage and the
+# indexing whitelist in core/audio is meant to be removed later. Only video-only
+# components are dropped.
+#
+# The video lists are derived from FFmpeg's own sources instead of being
+# hard-coded, so they stay correct when the pinned FFmpeg revision changes.
+# Decoder names are intersected with the decoders declared in allcodecs.c, so an
+# unknown name can never reach configure. Missing a name only leaves a larger
+# library; it can never remove an audio format.
+video_codecs=$(awk '
+	/\.type[[:space:]]*=[[:space:]]*AVMEDIA_TYPE_VIDEO/ { is_video = 1 }
+	/\.name[[:space:]]*=/ {
+		if (is_video && match($0, /"[^"]+"/))
+			print substr($0, RSTART + 1, RLENGTH - 2)
+		is_video = 0
+	}
+' ../libavcodec/codec_desc.c | sort -u)
+
+all_decoders=$(grep -o 'ff_[a-zA-Z0-9_]*_decoder' ../libavcodec/allcodecs.c |
+	sed 's/^ff_//; s/_decoder$//' | sort -u)
+
+video_decoders=$(comm -12 <(printf '%s\n' "$video_codecs") <(printf '%s\n' "$all_decoders") |
+	paste -sd, -)
+
+# libavfilter prefixes video filters, sources and sinks with ff_vf_, ff_vsrc_
+# and ff_vsink_. The audio ones (ff_af_, ff_asrc_, ff_asink_) are left enabled.
+video_filters=$(grep -o 'ff_\(vf\|vsrc\|vsink\)_[a-zA-Z0-9_]*' ../libavfilter/allfilters.c |
+	sed 's/^ff_\(vf\|vsrc\|vsink\)_//' | sort -u | paste -sd, -)
+
+echo "Video decoders disabled: ${video_decoders:-NONE (check codec_desc.c parsing)}"
+echo "Video filters disabled: ${video_filters:-NONE (check allfilters.c parsing)}"
+
 args=(
 	--target-os=android --enable-cross-compile
 	--cross-prefix=$ndk_triple- --cc=$CC --pkg-config=pkg-config --nm=llvm-nm
 	--arch=${ndk_triple%%-*} --cpu=$cpu
 	--extra-cflags="-I$prefix_dir/include $cpuflags" --extra-ldflags="-L$prefix_dir/lib"
 
-	--enable-{jni,mediacodec,mbedtls,libdav1d,libxml2} --disable-vulkan
 	--disable-static --enable-shared --enable-{gpl,version3}
-
-	# disable unneeded parts
 	--disable-{stripping,doc,programs}
-	# to keep the build lean we disable some feature quite aggressively:
-	# - muxers, encoders: mpv-android does not have any way to use these
-	# - devices: no practical use on Android
-	--disable-{muxers,encoders,devices}
-	# useful to taking screenshots
-	--enable-encoder=mjpeg,png
-	# useful for the `dump-cache` command
-	--enable-muxer=mov,matroska,mpegts
+	--disable-vulkan
+
+	# Dropped compared to the previous build: MediaCodec/JNI hardware video,
+	# dav1d (AV1), libxml2 (DASH) and mbedtls (TLS). Encoders, muxers and devices
+	# stay disabled because mpv only decodes here, and hwaccels are video-only.
+	--disable-{encoders,muxers,devices,hwaccels}
 )
+
+if [ -n "$video_decoders" ]; then
+	args+=(--disable-decoder="$video_decoders")
+fi
+if [ -n "$video_filters" ]; then
+	args+=(--disable-filter="$video_filters")
+fi
+
 ../configure "${args[@]}"
 
 make -j$cores
