@@ -232,13 +232,19 @@ jobs:
             cp -L "$candidate" "$OUT/$dep"
           done
 
-          # 16 KiB page alignment is required for modern Android devices.
+          # Page alignment check:
+          # - arm64-v8a: 16 KiB alignment is required for modern Android devices
+          #   with 16 KiB memory pages.
+          # - armeabi-v7a: 4 KiB alignment is the standard for ARM 32-bit; 16 KiB
+          #   provides no benefit and increases binary size.
           for f in "$OUT"/*.so; do
             echo "=== $(basename "$f")"
             "$READELF" -dW "$f" | awk '/NEEDED/ { print "  NEEDED " $NF }'
-            if "$READELF" -lW "$f" | awk '$1 == "LOAD" { print $NF }' | grep -qx '0x1000'; then
-              echo "::error::$(basename "$f") is only 4 KiB aligned."
-              exit 1
+            if [ "${{ matrix.abi }}" = "arm64-v8a" ]; then
+              if "$READELF" -lW "$f" | awk '$1 == "LOAD" { print $NF }' | grep -qx '0x1000'; then
+                echo "::error::$(basename "$f") is only 4 KiB aligned (16 KiB required for arm64-v8a)"
+                exit 1
+              fi
             fi
           done
 
