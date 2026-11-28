@@ -1,22 +1,15 @@
 package github.boludohh.mossic.core.audio
 
 /**
- * Lista blanca de formatos de audio reproducibles por BASS con los
- * plugins empaquetados en TwedMusic, y legibles por TagLib 2.3.2
+ * Lista blanca de formatos que Mossic indexa actualmente y que son
+ * legibles por TagLib 2.3.2
  * (KTagLib) para metadatos.
  *
  * Se decide por el par **contenedor** ([General.FORMAT] de MediaInfo)
  * + **códec de audio** ([Audio.FORMAT] de MediaInfo), no por extensión.
  *
- * Códecs cubiertos por los plugins presentes:
- * - BASS core: MPEG Audio (MP3), Vorbis, PCM (Wave/AIFF)
- * - BASSFLAC: FLAC (nativo y Ogg FLAC)
- * - BASS_AAC: AAC (MPEG-4 / ADTS)
- * - BASSALAC: ALAC (MPEG-4)
- * - BASSAPE: Monkey's Audio
- * - BASSOPUS: Opus
- * - BASSWV: WavPack
- * - BASSDSD: DSD (DSF / DSDIFF)
+ * La lista es una política explícita de indexación de Mossic; no pretende
+ * enumerar todos los formatos que libmpv/FFmpeg pueden decodificar.
  */
 object SupportedAudioFormats {
 
@@ -25,8 +18,8 @@ object SupportedAudioFormats {
      *
      * @param container Valor de MediaInfo [General.FORMAT] (puede ser vacío).
      * @param codec Valor de MediaInfo [Audio.FORMAT] (puede ser vacío).
-     * @return true solo si el archivo puede reproducirse con los plugins
-     *         actuales y TagLib puede leer sus metadatos de forma fiable.
+     * @return true solo si el formato está incluido en la lista permitida
+     *         y TagLib puede leer sus metadatos de forma fiable.
      */
     fun isAllowed(container: String?, codec: String?): Boolean {
         val c = container?.trim()?.lowercase().orEmpty()
@@ -66,7 +59,7 @@ object SupportedAudioFormats {
             (c == "dsf" || c.contains("dsdiff") || c == "dff") &&
                 a.contains("dsd") -> true
 
-            // PCM en Wave / AIFF (BASS core)
+            // PCM en Wave / AIFF
             (c == "wave" || c.contains("aiff")) && a.contains("pcm") -> true
 
             else -> false

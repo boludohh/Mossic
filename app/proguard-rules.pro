@@ -21,42 +21,6 @@
 #-renamesourcefileattribute SourceFile
 
 
-# Reglas para BASS core (JNI)
--keep class com.un4seen.bass.BASS { *; }
--keepclassmembers class com.un4seen.bass.BASS { *; }
-
-# Reglas para BASSmix (JNI)
--keep class com.un4seen.bass.BASSmix { *; }
--keepclassmembers class com.un4seen.bass.BASSmix { *; }
-
-# Reglas para BASS_AAC (JNI)
--keep class com.un4seen.bass.BASS_AAC { *; }
--keepclassmembers class com.un4seen.bass.BASS_AAC { *; }
-
-# Reglas para BASSOPUS (JNI)
--keep class com.un4seen.bass.BASSOPUS { *; }
--keepclassmembers class com.un4seen.bass.BASSOPUS { *; }
-
-# Reglas para BASSFLAC (JNI)
--keep class com.un4seen.bass.BASSFLAC { *; }
--keepclassmembers class com.un4seen.bass.BASSFLAC { *; }
-
-# Reglas para BASSALAC (JNI)
--keep class com.un4seen.bass.BASSALAC { *; }
--keepclassmembers class com.un4seen.bass.BASSALAC { *; }
-
-# Reglas para BASSAPE (JNI)
--keep class com.un4seen.bass.BASSAPE { *; }
--keepclassmembers class com.un4seen.bass.BASSAPE { *; }
-
-# Reglas para BASSWV (JNI)
--keep class com.un4seen.bass.BASSWV { *; }
--keepclassmembers class com.un4seen.bass.BASSWV { *; }
-
-# Reglas para BASSDSD (JNI)
--keep class com.un4seen.bass.BASSDSD { *; }
--keepclassmembers class com.un4seen.bass.BASSDSD { *; }
-
 # ---------------------------------------------------------------------------
 # Reglas para TwedMediaInfo (JNI + API pública)
 # ---------------------------------------------------------------------------
@@ -64,14 +28,6 @@
 -keepclassmembers class com.twedmediainfo.android.** { *; }
 -keep class com.twedmediainfo.android.internal.** { *; }
 -keepclassmembers class com.twedmediainfo.android.internal.** { *; }
-
-# ---------------------------------------------------------------------------
-# BASS: callbacks nativos (SYNCPROC) y clases anidadas
-# ---------------------------------------------------------------------------
--keep class com.un4seen.bass.** { *; }
--keep interface com.un4seen.bass.** { *; }
--keepclassmembers class com.un4seen.bass.** { *; }
--keep class * implements com.un4seen.bass.BASS$SYNCPROC { *; }
 
 # ---------------------------------------------------------------------------
 # libmpv JNI bridge (mpv-android)

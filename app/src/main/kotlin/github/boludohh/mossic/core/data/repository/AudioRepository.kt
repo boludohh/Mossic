@@ -43,7 +43,7 @@ import javax.inject.Singleton
  *   `duration`, `dateAdded` y valores de respaldo para `title`/`artist`.
  * - **TwedMediaInfo**: filtro de códec/contenedor en todo el ciclo de
  *   escaneo (completo, incremental y ContentObserver). Solo se indexan
- *   formatos reproducibles por BASS con los plugins empaquetados
+ *   formatos incluidos en la lista permitida de Mossic
  *   (ver [SupportedAudioFormats]).
  * - **KTagLib**: extracción de metadatos de usuario (título, artista,
  *   álbum, etc.) con TagLib 2.3.2. Tiene prioridad sobre MediaStore;

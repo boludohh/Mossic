@@ -8,7 +8,7 @@ import github.boludohh.mossic.core.data.repository.PlaylistRepository
 import github.boludohh.mossic.core.model.Playlist
 import github.boludohh.mossic.core.model.Song
 import github.boludohh.mossic.feature.playback.PlaybackController
-import github.boludohh.mossic.feature.playback.engine.BassPlayerAdapter
+import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -78,7 +78,7 @@ class SearchViewModel @Inject constructor(
     fun onSongClick(song: Song, results: List<Song>) {
         playbackController.playSong(
             song = song,
-            queueId = BassPlayerAdapter.QUEUE_SEARCH,
+            queueId = MpvPlayerAdapter.QUEUE_SEARCH,
             queueSongs = results
         )
     }

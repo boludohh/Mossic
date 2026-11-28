@@ -74,7 +74,7 @@ class PlaybackHistoryRepository @Inject constructor(
      * Inicia una nueva sesión para tracking de tiempo.
      *
      * Se llama cuando Media3 reporta una transición de MediaItem
-     * (después de que BASS creó el stream exitosamente).
+     * (después de que el motor confirmó la carga del medio).
      *
      * @param songId ID de la canción (MediaStore._ID).
      * @param startPositionMs Posición de inicio en milisegundos

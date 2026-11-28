@@ -1,4 +1,4 @@
-# TwedMusic
+# Mossic
 
 Reproductor de música local para Android, rápido y con soporte para formatos de alta calidad. *(Antes llamado OpenPlayer.)*
 
@@ -13,7 +13,7 @@ Reproductor de música local para Android, rápido y con soporte para formatos d
 - **Reproducción aleatoria** de toda la biblioteca..
 - **Historial y estadísticas** de reproducción, con acceso rápido a lo escuchado recientemente.
 - **Portadas** leídas de las etiquetas de los archivos e **imágenes de artistas** obtenidas en línea.
-- **Motor de audio BASS** con soporte para FLAC, ALAC, AAC, Opus, APE, WavPack y DSD, además de los formatos habituales.
+- **Motor de audio libmpv** basado en mpv y FFmpeg, con soporte para una amplia variedad de formatos y códecs de audio.
 - **Tema claro y oscuro**.
 - **Idiomas**: español, inglés y árabe (con soporte de escritura de derecha a izquierda).
 - **Tipografía** IBM Plex Sans.
@@ -28,14 +28,14 @@ Reproductor de música local para Android, rápido y con soporte para formatos d
 
 - Kotlin y Jetpack Compose con Material 3
 - AndroidX Media3 (sesión y notificación multimedia)
-- [BASS](https://www.un4seen.com/) y sus plugins (motor de audio nativo)
+- [libmpv](https://mpv.io/) y FFmpeg (motor de audio nativo)
 - Room 3 y DataStore
 - Coil 3
 - KTagLib (lectura de etiquetas)
 
-### Librerías BASS
+### Motor de audio
 
-BASS pertenece a un4seen developments y tiene su propia licencia; revisa sus condiciones en [un4seen.com](https://www.un4seen.com/).
+Mossic integra libmpv mediante una capa JNI propia. Las bibliotecas nativas de mpv y FFmpeg se distribuyen por ABI dentro de `app/src/main/jniLibs/`.
 
 ## Licencia
 

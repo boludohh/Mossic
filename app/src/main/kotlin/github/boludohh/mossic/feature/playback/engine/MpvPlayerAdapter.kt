@@ -11,7 +11,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import is.xyz.mpv.MPVLib
+import `is`.xyz.mpv.MPVLib
 import kotlin.math.max
 
 /**
@@ -256,10 +256,9 @@ class MpvPlayerAdapter(
     // =========================================================================
 
     /**
-     * Replaces or merges the library playlist, same contract as the old
-     * BassPlayerAdapter method: idempotent, never interrupts the currently
-     * playing track, and preserves the playing item if the library
-     * temporarily drops it.
+     * Replaces or merges the library playlist idempotently without interrupting
+     * the currently playing track, and preserves it if the library temporarily
+     * drops it.
      */
     fun updateLibraryPlaylist(newPlaylist: List<MediaItem>) {
         handler.post {

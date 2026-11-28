@@ -6,7 +6,7 @@ import github.boludohh.mossic.core.data.repository.AudioRepository
 import github.boludohh.mossic.core.data.repository.CoverRepository
 import github.boludohh.mossic.core.model.Song
 import github.boludohh.mossic.feature.playback.PlaybackController
-import github.boludohh.mossic.feature.playback.engine.BassPlayerAdapter
+import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -45,7 +45,7 @@ class TracksViewModel @Inject constructor(
     fun onSongClick(song: Song) {
         playbackController.playSong(
             song = song,
-            queueId = BassPlayerAdapter.QUEUE_TRACKS_BY_DATE,
+            queueId = MpvPlayerAdapter.QUEUE_TRACKS_BY_DATE,
             queueSongs = songs.value
         )
     }
