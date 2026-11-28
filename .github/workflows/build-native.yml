@@ -59,10 +59,6 @@ jobs:
         run: |
           set -e
           sudo apt-get update
-          # meson is deliberately NOT installed from apt: the ubuntu-latest
-          # package (1.10.x at the time of writing) is older than what some
-          # mpv dependencies require (fontconfig 2.18.3 needs meson >= 1.11.0).
-          # The latest stable meson from PyPI satisfies every build script.
           sudo apt-get install -y \
             autoconf pkg-config libtool ninja-build unzip wget gperf nasm \
             python3-pip python3-setuptools
@@ -169,7 +165,6 @@ jobs:
           set -e
           cd "$BUILDSCRIPTS"
           mkdir -p deps
-          # Always use the vendored mpv source instead of cloning upstream master.
           rm -rf deps/mpv
           cp -a "$GITHUB_WORKSPACE/$MPV_SOURCE" deps/mpv
           ./include/download-deps.sh
@@ -180,6 +175,35 @@ jobs:
           cd "$BUILDSCRIPTS"
           ./buildall.sh --arch ${{ matrix.arch }} mpv
           df -h /
+
+      - name: Build libplayer (JNI bridge)
+        run: |
+          set -e
+          NDK_DIR="$GITHUB_WORKSPACE/$BUILDSCRIPTS/sdk/android-ndk-$NDK_VERSION"
+          PREFIX="$GITHUB_WORKSPACE/$BUILDSCRIPTS/prefix/${{ matrix.arch }}/usr/local"
+
+          cd "$GITHUB_WORKSPACE/app/src/main"
+
+          # Each job builds one ABI. Pass only the relevant PREFIX variable so
+          # Application.mk selects the correct APP_ABI.
+          if [ "${{ matrix.abi }}" = "armeabi-v7a" ]; then
+            "$NDK_DIR/ndk-build" \
+              NDK_PROJECT_PATH=. \
+              APP_BUILD_SCRIPT=jni/Android.mk \
+              NDK_APPLICATION_MK=jni/Application.mk \
+              "PREFIX32=$PREFIX" \
+              -j"$(nproc)"
+          else
+            "$NDK_DIR/ndk-build" \
+              NDK_PROJECT_PATH=. \
+              APP_BUILD_SCRIPT=jni/Android.mk \
+              NDK_APPLICATION_MK=jni/Application.mk \
+              "PREFIX64=$PREFIX" \
+              -j"$(nproc)"
+          fi
+
+          echo "=== ndk-build output ==="
+          ls -lh "libs/${{ matrix.abi }}/"
 
       - name: Collect, inspect and strip shared libraries
         run: |
@@ -206,6 +230,15 @@ jobs:
               exit 1
             fi
           done
+
+          # Copy libplayer.so (JNI bridge built by ndk-build in the previous step).
+          PLAYER_LIB="$GITHUB_WORKSPACE/app/src/main/libs/${{ matrix.abi }}/libplayer.so"
+          if [ -f "$PLAYER_LIB" ]; then
+            cp -L "$PLAYER_LIB" "$OUT/libplayer.so"
+          else
+            echo "::error::Missing $PLAYER_LIB"
+            exit 1
+          fi
 
           # Resolve the runtime dependency closure instead of guessing it.
           SYSTEM_LIBS="libc.so libm.so libdl.so liblog.so libandroid.so libz.so \
