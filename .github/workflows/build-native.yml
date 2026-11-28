@@ -1,0 +1,271 @@
+# Builds the native mpv/FFmpeg shared libraries for the ABIs required by Mossic.
+#
+# This workflow is independent from build.yml: it does not run Gradle, does not
+# sign anything and does not modify the app module. It only produces prebuilt
+# shared libraries that are later committed into app/src/main/jniLibs.
+#
+# The mpv source is taken from third-party/mpv-0.42.0 (vendored in this repo),
+# not cloned from upstream, so the exact version stays pinned and auditable.
+name: Build native libraries (libmpv)
+
+on:
+  workflow_dispatch:
+    inputs:
+      clean_build:
+        description: 'Ignore cached sources and prefixes (full rebuild)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-native-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NDK_VERSION: 'r30'
+  NDK_REVISION: '30.0.16248370'
+  BUILDSCRIPTS: 'third-party/mpv-android/buildscripts'
+  MPV_SOURCE: 'third-party/mpv-0.42.0'
+
+jobs:
+  build:
+    name: Build ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: armv7l
+            abi: armeabi-v7a
+            triple: arm-linux-androideabi
+          - arch: arm64
+            abi: arm64-v8a
+            triple: aarch64-linux-android
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          df -h /
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf pkg-config libtool ninja-build unzip wget meson gperf nasm
+
+      - name: Verify vendored build scripts and mpv source
+        run: |
+          set -e
+          missing=0
+
+          for f in buildall.sh include/path.sh include/depinfo.sh include/download-deps.sh; do
+            if [ ! -f "$BUILDSCRIPTS/$f" ]; then
+              echo "MISSING: $BUILDSCRIPTS/$f"
+              missing=1
+            fi
+          done
+
+          for d in mbedtls dav1d ffmpeg freetype2 fribidi harfbuzz unibreak \
+                   libxml2 fontconfig libass lua libplacebo curl mpv; do
+            if [ ! -f "$BUILDSCRIPTS/scripts/$d.sh" ]; then
+              echo "MISSING: $BUILDSCRIPTS/scripts/$d.sh"
+              missing=1
+            fi
+          done
+
+          if [ ! -f "$MPV_SOURCE/meson.build" ]; then
+            echo "MISSING: $MPV_SOURCE/meson.build"
+            missing=1
+          fi
+
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Copy the mpv-android buildscripts folder into $BUILDSCRIPTS first."
+            exit 1
+          fi
+          echo "Vendored build scripts and mpv source are complete."
+
+      - name: Normalize shell scripts
+        run: |
+          set -e
+          find "$BUILDSCRIPTS" -name '*.sh' -exec sed -i 's/\r$//' {} +
+          chmod +x "$BUILDSCRIPTS"/*.sh
+          chmod +x "$BUILDSCRIPTS"/include/*.sh
+          chmod +x "$BUILDSCRIPTS"/scripts/*.sh
+
+      - name: Preflight toolchain versions
+        run: |
+          set -e
+          echo "meson: $(meson --version)"
+          echo "ninja: $(ninja --version)"
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+          from pathlib import Path
+
+          source = Path(os.environ["MPV_SOURCE"]) / "meson.build"
+          text = source.read_text(encoding="utf-8", errors="replace")
+          match = re.search(r"meson_version\s*:\s*'>=\s*([0-9.]+)'", text)
+          if not match:
+              print("Could not detect the required meson version; skipping the check.")
+              sys.exit(0)
+
+          required = tuple(int(p) for p in match.group(1).rstrip(".").split("."))
+          installed_raw = subprocess.check_output(["meson", "--version"], text=True).strip()
+          installed = tuple(int(p) for p in re.split(r"[^0-9]", installed_raw)[:3] if p)
+
+          print(f"mpv requires meson >= {match.group(1)}, installed {installed_raw}")
+          if installed < required:
+              print("::error::The installed meson is too old for this mpv source.")
+              sys.exit(1)
+          PY
+
+      - name: Install Android NDK ${{ env.NDK_REVISION }}
+        run: |
+          set -e
+          mkdir -p "$BUILDSCRIPTS/sdk"
+          cd "$BUILDSCRIPTS/sdk"
+          wget -q "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip"
+          unzip -q "android-ndk-${NDK_VERSION}-linux.zip"
+          rm "android-ndk-${NDK_VERSION}-linux.zip"
+          if ! grep -qF "$NDK_REVISION" "android-ndk-${NDK_VERSION}/source.properties"; then
+            echo "::error::Downloaded NDK is not revision $NDK_REVISION"
+            exit 1
+          fi
+          mkdir -p bin
+          wget -q "https://github.com/FFmpeg/gas-preprocessor/raw/master/gas-preprocessor.pl" \
+            -O bin/gas-preprocessor.pl
+          chmod +x bin/gas-preprocessor.pl
+          df -h /
+
+      - name: Restore cached sources and prefixes
+        if: ${{ !inputs.clean_build }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            third-party/mpv-android/buildscripts/deps
+            third-party/mpv-android/buildscripts/prefix
+          key: mpv-native-${{ matrix.arch }}-${{ hashFiles('third-party/mpv-android/buildscripts/include/depinfo.sh', 'third-party/mpv-android/buildscripts/scripts/*.sh', 'third-party/mpv-0.42.0/meson.build') }}
+          restore-keys: |
+            mpv-native-${{ matrix.arch }}-
+
+      - name: Fetch dependency sources
+        env:
+          IN_CI: '1'
+        run: |
+          set -e
+          cd "$BUILDSCRIPTS"
+          mkdir -p deps
+          # Always use the vendored mpv source instead of cloning upstream master.
+          rm -rf deps/mpv
+          cp -a "$GITHUB_WORKSPACE/$MPV_SOURCE" deps/mpv
+          ./include/download-deps.sh
+
+      - name: Build mpv and its dependencies
+        run: |
+          set -e
+          cd "$BUILDSCRIPTS"
+          ./buildall.sh --arch ${{ matrix.arch }} mpv
+          df -h /
+
+      - name: Collect, inspect and strip shared libraries
+        run: |
+          set -e
+          PREFIX="$BUILDSCRIPTS/prefix/${{ matrix.arch }}"
+          OUT="dist/${{ matrix.abi }}"
+          NDK_DIR="$GITHUB_WORKSPACE/$BUILDSCRIPTS/sdk/android-ndk-$NDK_VERSION"
+          LLVM_BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          SYSROOT="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          READELF="$LLVM_BIN/llvm-readelf"
+          STRIP="$LLVM_BIN/llvm-strip"
+
+          mkdir -p "$OUT"
+
+          # Same library set that the upstream Android.mk consumes.
+          for lib in mpv avcodec avformat avutil avfilter avdevice swscale swresample postproc; do
+            src="$PREFIX/lib/lib$lib.so"
+            if [ -e "$src" ]; then
+              cp -L "$src" "$OUT/lib$lib.so"
+            elif [ "$lib" = "postproc" ]; then
+              echo "Optional library libpostproc.so was not built; skipping."
+            else
+              echo "::error::Missing $src"
+              exit 1
+            fi
+          done
+
+          # Resolve the runtime dependency closure instead of guessing it.
+          SYSTEM_LIBS="libc.so libm.so libdl.so liblog.so libandroid.so libz.so \
+          libEGL.so libGLESv1_CM.so libGLESv2.so libGLESv3.so libOpenSLES.so \
+          libaaudio.so libmediandk.so libnativewindow.so libvulkan.so \
+          libjnigraphics.so libbinder_ndk.so libcamera2ndk.so libneuralnetworks.so \
+          libstdc++.so libamidi.so libandroidicu.so"
+
+          needed=$("$READELF" -dW "$OUT"/*.so \
+            | awk '/NEEDED/ { gsub(/[\[\]]/, "", $NF); print $NF }' | sort -u)
+
+          for dep in $needed; do
+            [ -f "$OUT/$dep" ] && continue
+            case " $SYSTEM_LIBS " in *" $dep "*) continue ;; esac
+            candidate=$(find "$SYSROOT/usr/lib/${{ matrix.triple }}" -maxdepth 2 -name "$dep" | head -n 1)
+            if [ -z "$candidate" ] && [ -e "$PREFIX/lib/$dep" ]; then
+              candidate="$PREFIX/lib/$dep"
+            fi
+            if [ -z "$candidate" ]; then
+              echo "::error::Unresolved runtime dependency: $dep"
+              exit 1
+            fi
+            echo "Adding runtime dependency $dep from $candidate"
+            cp -L "$candidate" "$OUT/$dep"
+          done
+
+          # 16 KiB page alignment is required for modern Android devices.
+          for f in "$OUT"/*.so; do
+            echo "=== $(basename "$f")"
+            "$READELF" -dW "$f" | awk '/NEEDED/ { print "  NEEDED " $NF }'
+            if "$READELF" -lW "$f" | awk '$1 == "LOAD" { print $NF }' | grep -qx '0x1000'; then
+              echo "::error::$(basename "$f") is only 4 KiB aligned."
+              exit 1
+            fi
+          done
+
+          for f in "$OUT"/*.so; do
+            before=$(stat -c %s "$f")
+            "$STRIP" --strip-unneeded "$f"
+            after=$(stat -c %s "$f")
+            echo "$(basename "$f"): $before -> $after bytes"
+          done
+
+          {
+            echo "abi=${{ matrix.abi }}"
+            echo "ndk=$NDK_REVISION"
+            echo "mpv_source=$MPV_SOURCE"
+            . "$GITHUB_WORKSPACE/$BUILDSCRIPTS/include/depinfo.sh"
+            echo "ffmpeg_ci_ref=$v_ci_ffmpeg"
+            echo "lua=$v_lua"
+            echo "harfbuzz=$v_harfbuzz"
+            echo "fribidi=$v_fribidi"
+            echo "freetype=$v_freetype"
+            echo "libxml2=$v_libxml2"
+            echo "fontconfig=$v_fontconfig"
+            echo "mbedtls=$v_mbedtls"
+            echo "curl=$v_curl"
+            echo "unibreak=$v_unibreak"
+          } > "$OUT/BUILD-INFO.txt"
+
+          ( cd "$OUT" && sha256sum ./*.so > SHA256SUMS.txt )
+          ls -lh "$OUT"
+
+      - name: Upload native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpv-native-${{ matrix.abi }}
+          path: dist/${{ matrix.abi }}
+          if-no-files-found: error
+          retention-days: 30

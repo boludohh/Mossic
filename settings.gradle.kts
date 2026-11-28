@@ -16,6 +16,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TwedMusic"
+rootProject.name = "Mossic"
 
 include(":app")
