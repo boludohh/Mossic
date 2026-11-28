@@ -8,85 +8,80 @@ import android.content.IntentFilter
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Looper
-import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
-import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
-import github.boludohh.mossic.feature.main.MainActivity
+import github.boludohh.mossic.core.data.repository.AudioRepository
 import github.boludohh.mossic.core.data.repository.CoverRepository
 import github.boludohh.mossic.core.data.repository.PlaybackHistoryRepository
+import github.boludohh.mossic.feature.main.MainActivity
 import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import github.boludohh.mossic.feature.playback.toMediaItem
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import github.boludohh.mossic.core.data.repository.AudioRepository
-import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 
 /**
- * Servicio de reproducción en segundo plano de TwedMusic.
+ * Background playback service.
  *
- * Extiende [MediaLibraryService] de Media3, lo que proporciona sin
- * trabajo adicional:
- * - Notificación del sistema con controles de reproducción.
- * - Servicio en primer plano mientras suena música (la reproducción
- *   NO muere al cerrar la app por completo).
- * - Integración con Android Auto, Bluetooth, Wear OS y controladores
- *   externos vía MediaSession.
+ * Extends Media3 [MediaLibraryService] to provide:
+ * - System notification with playback controls.
+ * - Foreground service while music is playing (survives app closure).
+ * - Integration with Android Auto, Bluetooth, Wear OS and external
+ *   controllers via MediaSession.
  *
- * Responsabilidades propias:
- * - Crear el [MediaLibrarySession] con [MpvPlayerAdapter] como player.
- * - Gestionar audio focus manualmente (SimpleBasePlayer no lo gestiona).
- * - Pausar la reproducción al desconectarse la salida de audio
- *   (ACTION_AUDIO_BECOMING_NOISY).
- * - Decidir si el servicio sobrevive en onTaskRemoved: si el usuario
- *   cierra la app mientras suena música, la reproducción continúa;
- *   si está pausada, el servicio se detiene.
- * - **Sincronización reactiva de playlist**: se suscribe al Flow de
- *   canciones de AudioRepository y actualiza automáticamente la cola
- *   cuando cambian los datos, sin interrumpir la reproducción en curso.
- * - **Registro de historial de reproducción**: engancha eventos del
- *   player (inicio, pausa, seek, cambio de canción, fin natural) a
- *   [PlaybackHistoryRepository] para trackear playCount y completedCount.
- * - **Tracking en tiempo real**: polling cada 1 segundo mientras
- *   suena música para acumular playedMs en la BD. El tiempo se
- *   actualiza segundo a segundo en la UI vía Flow reactivo.
- * - **Detección de reproducción completa**: usa [Player.Listener.onMediaItemTransition]
- *   con el parámetro `reason` para distinguir entre fin natural
- *   (reason = AUTO/REPEAT) y seeks/cambios manuales. Solo cuenta como
- *   completada si se escuchó al menos el 90% de la canción.
+ * Own responsibilities:
+ * - Create the [MediaSession] with [MpvPlayerAdapter] as the player.
+ * - Manage audio focus manually (SimpleBasePlayer does not do it).
+ * - Pause playback when audio output is disconnected (becoming noisy).
+ * - Decide whether the service survives `onTaskRemoved`: if the user
+ *   closes the app while music is playing, playback continues; if
+ *   paused, the service stops.
+ * - **Reactive playlist sync**: subscribes to the AudioRepository Flow
+ *   and updates the queue when data changes, without interrupting
+ *   playback.
+ * - **Playback history tracking**: hooks player events (start, pause,
+ *   seek, song change, natural end) to [PlaybackHistoryRepository] to
+ *   track playCount and completedCount.
+ * - **Real-time tracking**: polls every 1 second while music plays to
+ *   accumulate playedMs in the DB. Time is updated second by second
+ *   in the UI via reactive Flow.
+ * - **Completed playback detection**: uses [Player.Listener.onMediaItemTransition]
+ *   with the `reason` parameter to distinguish between natural end
+ *   (reason = AUTO/REPEAT) and manual seeks/changes. Only counts as
+ *   completed if at least 90% of the song was listened to.
  *
- * ## Arquitectura de tracking
- * El tiempo escuchado se acumula EXCLUSIVAMENTE mediante el polling
- * de tracking ([tickTracking]) que corre cada 1 segundo. NO se usan
- * flushes manuales al pausar/cambiar/terminar canción, ya que esto
- * causaba doble conteo con el tracking en tiempo real. El único
- * delta no cubierto al destruir el servicio es de máximo 1 segundo
- * (la duración del último tick), que es despreciable.
+ * ## Tracking architecture
+ * Listened time is accumulated EXCLUSIVELY via the [tickTracking]
+ * polling that runs every 1 second. Manual flushes on pause/change/end
+ * are NOT used, as they caused double counting with real-time tracking.
+ * The only uncovered delta when destroying the service is at most 1
+ * second (the last tick duration), which is negligible.
  *
- * ## Optimizaciones de rendimiento
- * - El mapeo de canciones a MediaItems se ejecuta en `Dispatchers.IO`
- *   para no bloquear el hilo principal durante syncs de biblioteca.
- * - Usa el `CoverRepository` singleton de Hilt, compartiendo
- *   el caché de memoria con el resto de la app (evita duplicados).
+ * ## Performance optimizations
+ * - Song-to-MediaItem mapping runs on `Dispatchers.IO` to avoid
+ *   blocking the main thread during library syncs.
+ * - Uses the Hilt singleton [CoverRepository], sharing the memory
+ *   cache with the rest of the app (avoids duplicates).
  *
- * Nota de API (Media3 1.11.0): [MediaLibrarySession] es una clase
- * anidada dentro de [MediaLibraryService], por eso se importa como
+ * API note (Media3 1.11.0): [MediaLibrarySession] is a nested class
+ * inside [MediaLibraryService], hence imported as
  * `MediaLibraryService.MediaLibrarySession`.
  */
 @AndroidEntryPoint
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
@@ -96,64 +91,53 @@ class PlaybackService : MediaLibraryService() {
         getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
 
-    /** Request de focus activo mientras mpv reproduce; null si no. */
+    /** Active focus request while mpv is playing; null otherwise. */
     private var mpvFocusRequest: AudioFocusRequest? = null
 
-    /** Scope dedicado a la suscripción reactiva de la biblioteca. */
+    /** Scope dedicated to the reactive library subscription. */
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    /** Job de la suscripción al Flow de canciones. */
+    /** Job for the songs Flow subscription. */
     private var librarySubscriptionJob: Job? = null
 
-    /** Job del polling de tracking en tiempo real. */
+    /** Job for the real-time tracking poll. */
     private var trackingJob: Job? = null
 
     /**
-     * Última posición leída en el polling de tracking. Usado para
-     * calcular el delta de milisegundos entre lecturas consecutivas.
+     * Last position read in the tracking poll. Used to calculate the
+     * millisecond delta between consecutive reads.
      */
     private var lastTrackedPositionMs: Long = 0L
 
     /**
-     * Máxima posición alcanzada en la canción actual. Usado para
-     * detectar si el usuario hizo seek al final (no cuenta como
-     * reproducción completada).
+     * Maximum position reached in the current song. Used to detect if
+     * the user seeked to the end (does not count as completed playback).
      */
     private var maxPositionReachedMs: Long = 0L
 
     /**
-     * ID de la canción actualmente en tracking. Si cambia, se reinicia
-     * lastTrackedPositionMs y maxPositionReachedMs.
+     * ID of the song currently being tracked. If it changes,
+     * lastTrackedPositionMs and maxPositionReachedMs are reset.
      */
     private var currentTrackedSongId: Long? = null
 
     /**
-     * ID de la canción que estaba sonando antes del último cambio.
-     * Se usa en [Player.Listener.onMediaItemTransition] para verificar
-     * si la canción anterior debe contar como completada.
+     * ID of the song that was playing before the last change.
+     * Used in [Player.Listener.onMediaItemTransition] to check if the
+     * previous song should count as completed.
      */
     private var previousMediaId: Long? = null
 
     /**
-     * Duración de la canción anterior (la que terminó justo antes del
-     * último transition). Se usa junto con [maxPositionReachedMs] para
-     * validar el umbral del 90% de completado.
+     * Duration of the previous song (the one that just ended before
+     * the last transition). Used with [maxPositionReachedMs] to
+     * validate the 90% completion threshold.
      */
     private var previousDurationMs: Long = 0L
 
-    /**
-     * Repositorio de portadas para construir MediaItems.
-     * Singleton de Hilt (inyectado): comparte el caché
-     * de memoria con la UI y evitar duplicados.
-     */
     @Inject
     lateinit var coverRepository: CoverRepository
 
-    /**
-     * Repositorio de historial de reproducción.
-     * Singleton de Hilt (inyectado): comparte el acceso
-     * a play_stats con HomeScreen y otros consumidores.
-     */
     @Inject
     lateinit var playbackHistoryRepository: PlaybackHistoryRepository
 
@@ -161,12 +145,12 @@ class PlaybackService : MediaLibraryService() {
     lateinit var audioRepository: AudioRepository
 
     // =========================================================================
-    // Audio focus para mpv
+    // Audio focus for mpv
     // =========================================================================
 
     /**
-     * True si la pausa la causó una pérdida TRANSITORIA de foco (llamada,
-     * navegación, etc.): al recuperar el foco se reanuda sola.
+     * True if the pause was caused by a TRANSIENT focus loss (call,
+     * navigation, etc.): on focus regain, playback resumes automatically.
      */
     private var resumeOnFocusGain = false
 
@@ -207,7 +191,7 @@ class PlaybackService : MediaLibraryService() {
         if (audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             mpvFocusRequest = request
         } else {
-            // Foco denegado (p. ej. llamada en curso): no sonar encima.
+            // Focus denied (e.g. ongoing call): don't play over it.
             player?.pause()
         }
     }
@@ -218,7 +202,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     // =========================================================================
-    // Becoming noisy (auriculares desconectados)
+    // Becoming noisy (headphones disconnected)
     // =========================================================================
 
     private val noisyReceiver = object : BroadcastReceiver() {
@@ -232,7 +216,7 @@ class PlaybackService : MediaLibraryService() {
     private var noisyReceiverRegistered = false
 
     // =========================================================================
-    // Listener del player (audio focus + historial de reproducción)
+    // Player listener (audio focus + playback history)
     // =========================================================================
 
     private val playerListener = object : Player.Listener {
@@ -242,18 +226,21 @@ class PlaybackService : MediaLibraryService() {
                 requestMpvFocus()
                 startTracking()
             } else {
-                // Si fue una pérdida transitoria se conserva el foco para
-                // recibir AUDIOFOCUS_GAIN y reanudar.
+                // If it was a transient loss, keep the focus to receive
+                // AUDIOFOCUS_GAIN and resume.
                 if (!resumeOnFocusGain) abandonMpvFocus()
                 stopTracking()
+                // DO NOT flush here: real-time tracking already accumulated
+                // the listened time second by second. flushSession caused
+                // double counting by adding the full delta a second time.
             }
         }
 
-        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             player?.let { p ->
-                // -- Verificar si la canción ANTERIOR debe contar como completada --
-                // Solo cuenta si el transition fue por fin natural (AUTO/REPEAT),
-                // NO si fue por seek manual o cambio de playlist.
+                // -- Check if the PREVIOUS song should count as completed --
+                // Only counts if the transition was due to natural end
+                // (AUTO/REPEAT), NOT if it was a manual seek or playlist change.
                 if (previousMediaId != null &&
                     (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                      reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
@@ -263,6 +250,8 @@ class PlaybackService : MediaLibraryService() {
                     } else {
                         0L
                     }
+                    // maxPositionReachedMs has the highest position of the
+                    // song that just ended (accumulated during tracking)
                     if (maxPositionReachedMs >= completionThreshold && previousDurationMs > 0) {
                         val songIdToComplete = previousMediaId!!
                         serviceScope.launch {
@@ -271,16 +260,24 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
 
-                // -- Preparar estado para la nueva canción --
+                // DO NOT flush the previous session here: real-time tracking
+                // already accumulated all the playedMs of the previous song
+                // second by second. flushSession caused double counting
+                // (added the full delta of the previous song as if it
+                // hadn't been accumulated).
+
+                // -- Prepare state for the new song --
+                // Save info about the new song (it will be the "previous"
+                // one when the next change happens)
                 previousMediaId = mediaItem?.mediaId?.toLongOrNull()
                 previousDurationMs = p.duration.takeIf { it > 0 } ?: 0L
 
-                // Reiniciar tracking state para la nueva canción
+                // Reset tracking state for the new song
                 lastTrackedPositionMs = 0L
                 maxPositionReachedMs = 0L
                 currentTrackedSongId = null
 
-                // -- Inicio de nueva sesión (playCount +1) --
+                // -- New session start (playCount +1) --
                 val newMediaId = mediaItem?.mediaId?.toLongOrNull()
                 if (newMediaId != null) {
                     serviceScope.launch {
@@ -291,8 +288,8 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            // STATE_ENDED: solo se dispara cuando termina la ÚLTIMA canción
-            // de la cola. Sirve como respaldo para ese caso edge.
+            // STATE_ENDED: only fires when the LAST song in the queue ends.
+            // Serves as a fallback for that edge case.
             if (playbackState == Player.STATE_ENDED) {
                 player?.let { p ->
                     val duration = p.duration.takeIf { it > 0 } ?: previousDurationMs
@@ -300,6 +297,9 @@ class PlaybackService : MediaLibraryService() {
                         ?: previousMediaId
                     if (mediaId != null) {
                         serviceScope.launch {
+                            // DO NOT flush: tracking already accumulated playedMs.
+
+                            // Check completion threshold (90% of the song)
                             val completionThreshold = if (duration > 0) {
                                 (duration * COMPLETION_THRESHOLD_RATIO).toLong()
                             } else {
@@ -311,7 +311,7 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
 
-                    // Reiniciar tracking state
+                    // Reset tracking state
                     lastTrackedPositionMs = 0L
                     maxPositionReachedMs = 0L
                     currentTrackedSongId = null
@@ -323,9 +323,14 @@ class PlaybackService : MediaLibraryService() {
     }
 
     // =========================================================================
-    // Tracking en tiempo real
+    // Real-time tracking
     // =========================================================================
 
+    /**
+     * Starts the tracking poll that every 1 second accumulates the
+     * listened time in playedMs. Only runs while music is playing.
+     * Idempotent: does not create a second job if one is already active.
+     */
     private fun startTracking() {
         if (trackingJob?.isActive == true) return
         trackingJob = serviceScope.launch {
@@ -336,11 +341,29 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** Stops the tracking poll. */
     private fun stopTracking() {
         trackingJob?.cancel()
         trackingJob = null
     }
 
+    /**
+     * One tick of the poll: reads the current player position, calculates
+     * the delta since the last read and accumulates playedMs in the DB.
+     *
+     * This is the ONLY mechanism for accumulating playedMs in the entire
+     * app. Previous flushSession calls on pauses and transitions caused
+     * double counting and were removed.
+     *
+     * Delta logic:
+     * - If delta is <= 0 (backward seek or pause), don't accumulate.
+     * - If delta is > 5 seconds (forward seek), discard because it
+     *   doesn't represent actually listened time.
+     * - If delta is in reasonable range (1ms to 5000ms), accumulate.
+     *
+     * Also updates maxPositionReachedMs for completed playback detection
+     * when the song ends.
+     */
     private suspend fun tickTracking() {
         val p = player ?: return
         if (!p.isPlaying) return
@@ -348,7 +371,7 @@ class PlaybackService : MediaLibraryService() {
         val currentPosition = p.currentPosition
         val mediaId = p.currentMediaItem?.mediaId?.toLongOrNull() ?: return
 
-        // Si cambió la canción, reiniciar estado
+        // If the song changed, reset state
         if (mediaId != currentTrackedSongId) {
             lastTrackedPositionMs = currentPosition
             currentTrackedSongId = mediaId
@@ -356,18 +379,19 @@ class PlaybackService : MediaLibraryService() {
             return
         }
 
-        // Actualizar máxima posición alcanzada (para detectar seeks al final)
+        // Update maximum position reached (to detect end seeks)
         if (currentPosition > maxPositionReachedMs) {
             maxPositionReachedMs = currentPosition
         }
 
-        // También actualizar previousDurationMs si el player ahora la conoce
+        // Also update previousDurationMs if the player now knows it
+        // (sometimes mpv takes a few ms to report the correct duration)
         val knownDuration = p.duration
         if (knownDuration > 0 && previousDurationMs <= 0) {
             previousDurationMs = knownDuration
         }
 
-        // Calcular delta y acumular si es razonable
+        // Calculate delta and accumulate if reasonable
         val delta = currentPosition - lastTrackedPositionMs
         if (delta in 1..MAX_REASONABLE_DELTA_MS) {
             playbackHistoryRepository.accumulatePlayedMs(mediaId, delta)
@@ -377,7 +401,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     // =========================================================================
-    // Ciclo de vida del servicio
+    // Service lifecycle
     // =========================================================================
 
     override fun onCreate() {
@@ -387,7 +411,7 @@ class PlaybackService : MediaLibraryService() {
         mpvPlayer.addListener(playerListener)
         player = mpvPlayer
 
-        // Tocar la notificación abre MainActivity
+        // Tapping the notification opens MainActivity
         val sessionActivity = PendingIntent.getActivity(
             this,
             0,
@@ -407,7 +431,7 @@ class PlaybackService : MediaLibraryService() {
         )
         noisyReceiverRegistered = true
 
-        // Suscribirse a cambios en la biblioteca para mantener la playlist sincronizada
+        // Subscribe to library changes to keep the playlist synchronized
         subscribeToLibraryChanges()
     }
 
@@ -416,6 +440,9 @@ class PlaybackService : MediaLibraryService() {
     ): MediaLibrarySession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // If the user closes the app with music playing, playback
+        // continues (foreground service). If paused or empty, the
+        // service stops to avoid staying alive unnecessarily.
         val currentPlayer = mediaSession?.player
         if (currentPlayer == null || !currentPlayer.playWhenReady || currentPlayer.mediaItemCount == 0) {
             stopSelf()
@@ -423,6 +450,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        // Cancel reactive subscription and tracking
         librarySubscriptionJob?.cancel()
         librarySubscriptionJob = null
         stopTracking()
@@ -442,14 +470,37 @@ class PlaybackService : MediaLibraryService() {
     }
 
     // =========================================================================
-    // Sincronización reactiva de playlist
+    // Reactive playlist synchronization
     // =========================================================================
 
+    /**
+     * Subscribes to the AudioRepository songs Flow and updates the
+     * adapter's playlist every time the library changes.
+     *
+     * The adapter ([MpvPlayerAdapter]) internally handles:
+     - Completely replacing the playlist if the current queueId is
+       QUEUE_LIBRARY (global library queue).
+     - Reactive merge if the queueId is custom (e.g. QUEUE_TRACKS_BY_DATE):
+       updates metadata, removes deleted items, preserves order, without
+       interrupting current playback.
+     *
+     * **Optimization**: the song-to-MediaItem mapping (which includes
+     * disk stats to check if covers exist) runs on `Dispatchers.IO` to
+     * avoid blocking the main thread. Only returns to Main to deliver
+     * the list to the adapter.
+     *
+     * Uses [collectLatest] to automatically cancel the previous emission
+     * if a new one arrives before finishing the mapping, avoiding
+     * redundant work.
+     */
     private fun subscribeToLibraryChanges() {
         val mpvPlayer = player ?: return
 
         librarySubscriptionJob = serviceScope.launch {
             audioRepository.songs.collectLatest { songs ->
+                // Mapping on IO: each toMediaItem does disk stats to
+                // check if the cover exists. With large libraries this
+                // can be expensive, so it's moved off Main.
                 val mediaItems = withContext(Dispatchers.IO) {
                     songs.map { it.toMediaItem(coverRepository) }
                 }
@@ -458,15 +509,40 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /**
+     * Session callback. For now, the default Media3 behavior is left:
+     * library browsing for Android Auto will be implemented in a future
+     * phase; playback, notification and external controls already work
+     * with the current session.
+     */
     private class LibraryCallback : MediaLibrarySession.Callback
 
     // =========================================================================
-    // Constantes
+    // Constants
     // =========================================================================
 
     private companion object {
+        /** Tracking poll interval in milliseconds. */
         const val TRACKING_INTERVAL_MS = 1000L
+
+        /**
+         * Maximum reasonable delta between two consecutive poll reads.
+         * If the delta is larger, it's considered a forward seek and
+         * not accumulated as listened time.
+         *
+         * 5 seconds margin: covers the case where the poll was temporarily
+         * delayed (GC pause, etc.) without false positives.
+         */
         const val MAX_REASONABLE_DELTA_MS = 5000L
+
+        /**
+         * Minimum percentage of the song that must have been listened to
+         * to count as completed playback (0.90 = 90%).
+         *
+         * With this, if a user seeks to the last second of a 3-minute
+         * song, maxPositionReachedMs will be low and won't count as
+         * completed. If they listen to it fully, it counts.
+         */
         const val COMPLETION_THRESHOLD_RATIO = 0.90
     }
 }

@@ -27,17 +27,17 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Modo de repetición de la cola / pista actual. */
+/** Playback loop / current track repeat mode. */
 enum class RepeatMode {
-    /** Reproduce la cola y para en la última pista. */
+    /** Plays the queue and stops at the last track. */
     OFF,
-    /** Reproduce la cola en bucle (vuelve a la primera). */
+    /** Loops the entire queue. */
     ALL,
-    /** Repite solo la pista actual. */
+    /** Repeats only the current track. */
     ONE
 }
 
-/** Entrada de la cola de reproducción actual. */
+/** Entry in the current playback queue. */
 data class QueueEntry(
     val mediaId: String,
     val title: String,
@@ -45,10 +45,10 @@ data class QueueEntry(
 )
 
 /**
- * Controller centralizado de reproducción para toda la app.
+ * Centralized playback controller for the entire app.
  *
- * Gestiona MediaController ↔ PlaybackService y expone Flows + API
- * de control (play, seek, shuffle, repeat, cola).
+ * Manages MediaController ↔ PlaybackService and exposes Flows + control
+ * API (play, seek, shuffle, repeat, queue).
  */
 @Singleton
 class PlaybackController @Inject constructor(
@@ -62,7 +62,7 @@ class PlaybackController @Inject constructor(
     private var pendingPlay: (() -> Unit)? = null
     private var positionJob: Job? = null
 
-    // -- Flows de UI --
+    // -- UI Flows --
 
     private val _currentMediaId = MutableStateFlow<String?>(null)
     val currentMediaId: StateFlow<String?> = _currentMediaId.asStateFlow()
@@ -143,7 +143,7 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    // -- Posición --
+    // -- Position --
 
     private fun startPositionTicker() {
         if (positionJob?.isActive == true) return
@@ -163,7 +163,7 @@ class PlaybackController @Inject constructor(
         positionJob = null
     }
 
-    // -- Conexión --
+    // -- Connection --
 
     private fun ensureConnected() {
         if (mediaController != null || isConnecting) return
@@ -197,7 +197,7 @@ class PlaybackController @Inject constructor(
         }, ContextCompat.getMainExecutor(context))
     }
 
-    // -- Cola --
+    // -- Queue --
 
     private fun refreshQueue(ctrl: MediaController) {
         val count = ctrl.mediaItemCount
@@ -220,7 +220,7 @@ class PlaybackController @Inject constructor(
         _queue.value = entries
     }
 
-    // -- API pública --
+    // -- Public API --
 
     fun playSong(song: Song, queueId: String, queueSongs: List<Song>) {
         val playAction: () -> Unit = playAction@{
@@ -233,8 +233,8 @@ class PlaybackController @Inject constructor(
                     queueSongs.mapIndexed { i, s ->
                         val item = s.toMediaItem(coverRepository)
                         if (i == 0) {
-                            // El tag NO sobrevive al IPC de la sesión de Media3;
-                            // el queueId viaja en los extras del metadata.
+                            // The tag does NOT survive Media3 session IPC;
+                            // the queueId travels in metadata extras.
                             MediaItem.Builder()
                                 .setMediaId(item.mediaId)
                                 .setUri(item.localConfiguration?.uri)
@@ -255,7 +255,7 @@ class PlaybackController @Inject constructor(
                     }
                 }
 
-                // Conservar modos actuales al cargar nueva cola
+                // Preserve current modes when loading a new queue
                 val keepRepeat = ctrl.repeatMode
                 val keepShuffle = ctrl.shuffleModeEnabled
 
@@ -301,7 +301,7 @@ class PlaybackController @Inject constructor(
         mediaController?.seekToPreviousMediaItem()
     }
 
-    /** Salta a la pista en [index] de la cola actual (0-based). */
+    /** Jumps to the track at [index] in the current queue (0-based). */
     fun skipToQueueIndex(index: Int) {
         val ctrl = mediaController ?: return
         if (index in 0 until ctrl.mediaItemCount) {
@@ -310,11 +310,11 @@ class PlaybackController @Inject constructor(
     }
 
     /**
-     * Ciclo: OFF → ALL → ONE → OFF.
+     * Cycle: OFF → ALL → ONE → OFF.
      *
-     * - OFF: la cola se reproduce y para al final.
-     * - ALL: la cola se repite en bucle.
-     * - ONE: solo la pista actual se repite.
+     * - OFF: plays the queue and stops at the end.
+     * - ALL: loops the entire queue.
+     * - ONE: repeats only the current track.
      */
     fun cycleRepeatMode() {
         val ctrl = mediaController ?: return
@@ -327,7 +327,7 @@ class PlaybackController @Inject constructor(
         _repeatMode.value = next
     }
 
-    /** Activa / desactiva el modo aleatorio de la cola. */
+    /** Enables / disables random queue mode. */
     fun toggleShuffle() {
         val ctrl = mediaController ?: return
         val next = !_shuffleEnabled.value
@@ -346,6 +346,7 @@ class PlaybackController @Inject constructor(
         _currentPositionMs.value = 0L
         _durationMs.value = 0L
         _queue.value = emptyList()
+        // Don't reset shuffle/repeat: they persist across queue sessions
     }
 
     fun release() {
@@ -371,8 +372,14 @@ class PlaybackController @Inject constructor(
 
     private companion object {
         /**
-         * Intervalo del ticker de posición que alimenta la UI (barra de
-         * progreso del mini player y de Now Playing).
+         * Position ticker interval that feeds the UI (progress bar of
+         * the mini player and Now Playing).
+         *
+         * 200 ms (5 updates/second) is more than enough for a progress
+         * bar to look smooth; no need for more than that. Previously it
+         * was 16 ms (~60/sec): each tick recombines the [uiState] of
+         * [PlayerViewModel], so such a short interval multiplied by ~12
+         * the unnecessary work while music plays, with no visual benefit.
          */
         const val POSITION_TICK_MS = 200L
     }

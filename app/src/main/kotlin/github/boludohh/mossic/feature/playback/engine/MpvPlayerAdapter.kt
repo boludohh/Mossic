@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -16,29 +15,24 @@ import is.xyz.mpv.MPVLib
 import kotlin.math.max
 
 /**
- * Adapter that exposes libmpv as a Media3 [Player] ([SimpleBasePlayer]).
+ * Media3 Player adapter backed by libmpv.
  *
- * ## Architecture
- * - libmpv handles decoding, audio output, playlist management and gapless
- *   playback natively. This adapter only bridges Media3 commands to mpv
- *   commands and translates mpv events/properties back to Media3 state.
- * - The playlist is mirrored in Kotlin ([currentPlaylist]) so that Media3
- *   can report it to controllers, and synchronised to mpv via `loadfile`
- *   commands whenever it changes.
- * - **No polling.** State changes are driven by mpv property observers
- *   ([MPVLib.observeProperty]) and events ([MPVLib.EventObserver]), which
- *   mpv dispatches on its own event thread and are re-posted to the
- *   player's [Looper] here.
- * - **Gapless** is handled natively by mpv (`gapless-audio=yes`).
- * - **Position** is read on demand via [MPVLib.getPropertyDouble] in
- *   [getState]; a property observer keeps a cached value for the
- *   end-of-track transition.
- * - Shuffle and repeat are left as stubs in this phase; they will be
- *   delegated to mpv in a later phase.
+ * ## Design
+ * - Uses libmpv for decoding, audio output, gapless playback and playlist management.
+ * - The Kotlin side mirrors the playlist in [currentPlaylist] so Media3 can expose
+ *   it to controllers, but the actual playback order is owned by mpv.
+ * - State changes are driven by mpv property observers and events, which arrive
+ *   on mpv's internal thread and are re-posted to the player [Looper] here.
+ * - Gapless transitions between consecutive tracks are handled natively by mpv
+ *   (`gapless-audio=yes`).
+ * - Position is read on demand from mpv in [getState] to avoid a periodic tick.
+ *   A cached [lastKnownPositionMs] is updated by property observers so the final
+ *   position can be published on `MPV_EVENT_END_FILE` before the track index changes.
  *
- * All mutable state is touched only from the player's Looper.
+ * ## Threading
+ * All mutable state is touched only from the player Looper.
  */
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 class MpvPlayerAdapter(
     @Suppress("UNUSED_PARAMETER") context: Context,
     looper: Looper
