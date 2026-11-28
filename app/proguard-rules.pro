@@ -22,72 +22,43 @@
 
 
 # Reglas para BASS core (JNI)
-# Preserva el wrapper principal de BASS porque los símbolos JNI en libbass.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASS { *; }
 -keepclassmembers class com.un4seen.bass.BASS { *; }
 
 # Reglas para BASSmix (JNI)
-# Preserva el wrapper de BASSmix porque los símbolos JNI en libbassmix.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASSmix { *; }
 -keepclassmembers class com.un4seen.bass.BASSmix { *; }
 
 # Reglas para BASS_AAC (JNI)
-# Preserva el wrapper de BASS_AAC porque los símbolos JNI en libbass_aac.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASS_AAC { *; }
 -keepclassmembers class com.un4seen.bass.BASS_AAC { *; }
 
 # Reglas para BASSOPUS (JNI)
-# Preserva el wrapper de BASSOPUS porque los símbolos JNI en libbassopus.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASSOPUS { *; }
 -keepclassmembers class com.un4seen.bass.BASSOPUS { *; }
 
 # Reglas para BASSFLAC (JNI)
-# Preserva el wrapper de BASSFLAC porque los símbolos JNI en libbassflac.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASSFLAC { *; }
 -keepclassmembers class com.un4seen.bass.BASSFLAC { *; }
 
 # Reglas para BASSALAC (JNI)
-# Preserva el wrapper de BASSALAC porque los símbolos JNI en libbassalac.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASSALAC { *; }
 -keepclassmembers class com.un4seen.bass.BASSALAC { *; }
 
 # Reglas para BASSAPE (JNI)
-# Preserva el wrapper de BASSAPE porque los símbolos JNI en libbassape.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASSAPE { *; }
 -keepclassmembers class com.un4seen.bass.BASSAPE { *; }
 
 # Reglas para BASSWV (JNI)
-# Preserva el wrapper de BASSWV porque los símbolos JNI en libbasswv.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASSWV { *; }
 -keepclassmembers class com.un4seen.bass.BASSWV { *; }
 
 # Reglas para BASSDSD (JNI)
-# Preserva el wrapper de BASSDSD porque los símbolos JNI en libbassdsd.so
-# codifican el nombre exacto del paquete. Si R8 renombra esta clase,
-# el enlace nativo se rompe en runtime.
 -keep class com.un4seen.bass.BASSDSD { *; }
 -keepclassmembers class com.un4seen.bass.BASSDSD { *; }
 
 # ---------------------------------------------------------------------------
 # Reglas para TwedMediaInfo (JNI + API pública)
-# Preserva la API pública y la capa JNI (NativeBridge / NativeLoader).
-# Los símbolos nativos en libtwedmediainfo.so dependen de nombres exactos.
 # ---------------------------------------------------------------------------
 -keep class com.twedmediainfo.android.** { *; }
 -keepclassmembers class com.twedmediainfo.android.** { *; }
@@ -96,11 +67,17 @@
 
 # ---------------------------------------------------------------------------
 # BASS: callbacks nativos (SYNCPROC) y clases anidadas
-# libbass.so / libbassmix.so llaman por JNI a BASS$SYNCPROC.SYNCPROC(...).
-# Las reglas anteriores solo cubrían la clase externa: R8 podía renombrar o
-# eliminar las interfaces anidadas y el callback fallaba SOLO en release.
 # ---------------------------------------------------------------------------
 -keep class com.un4seen.bass.** { *; }
 -keep interface com.un4seen.bass.** { *; }
 -keepclassmembers class com.un4seen.bass.** { *; }
 -keep class * implements com.un4seen.bass.BASS$SYNCPROC { *; }
+
+# ---------------------------------------------------------------------------
+# libmpv JNI bridge (mpv-android)
+# Los símbolos JNI en libplayer.so codifican el nombre exacto del paquete
+# is.xyz.mpv. Si R8 renombra estas clases, el enlace nativo se rompe.
+# ---------------------------------------------------------------------------
+-keep class is.xyz.mpv.** { *; }
+-keep interface is.xyz.mpv.** { *; }
+-keepclassmembers class is.xyz.mpv.** { *; }

@@ -10,7 +10,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import github.boludohh.mossic.core.data.repository.CoverRepository
 import github.boludohh.mossic.core.model.Song
-import github.boludohh.mossic.feature.playback.engine.BassPlayerAdapter
+import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import github.boludohh.mossic.feature.playback.service.PlaybackService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -62,7 +62,7 @@ class PlaybackController @Inject constructor(
     private var pendingPlay: (() -> Unit)? = null
     private var positionJob: Job? = null
 
-    // ── Flows de UI ──────────────────────────────────────────────────────────
+    // -- Flows de UI --
 
     private val _currentMediaId = MutableStateFlow<String?>(null)
     val currentMediaId: StateFlow<String?> = _currentMediaId.asStateFlow()
@@ -85,7 +85,7 @@ class PlaybackController @Inject constructor(
     private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
     val queue: StateFlow<List<QueueEntry>> = _queue.asStateFlow()
 
-    // ── Listener ─────────────────────────────────────────────────────────────
+    // -- Listener --
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -143,7 +143,7 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    // ── Posición ─────────────────────────────────────────────────────────────
+    // -- Posición --
 
     private fun startPositionTicker() {
         if (positionJob?.isActive == true) return
@@ -163,7 +163,7 @@ class PlaybackController @Inject constructor(
         positionJob = null
     }
 
-    // ── Conexión ─────────────────────────────────────────────────────────────
+    // -- Conexión --
 
     private fun ensureConnected() {
         if (mediaController != null || isConnecting) return
@@ -197,7 +197,7 @@ class PlaybackController @Inject constructor(
         }, ContextCompat.getMainExecutor(context))
     }
 
-    // ── Cola ─────────────────────────────────────────────────────────────────
+    // -- Cola --
 
     private fun refreshQueue(ctrl: MediaController) {
         val count = ctrl.mediaItemCount
@@ -220,7 +220,7 @@ class PlaybackController @Inject constructor(
         _queue.value = entries
     }
 
-    // ── API pública ──────────────────────────────────────────────────────────
+    // -- API pública --
 
     fun playSong(song: Song, queueId: String, queueSongs: List<Song>) {
         val playAction: () -> Unit = playAction@{
@@ -242,7 +242,7 @@ class PlaybackController @Inject constructor(
                                     item.mediaMetadata.buildUpon()
                                         .setExtras(
                                             Bundle().apply {
-                                                putString(BassPlayerAdapter.EXTRA_QUEUE_ID, queueId)
+                                                putString(MpvPlayerAdapter.EXTRA_QUEUE_ID, queueId)
                                             }
                                         )
                                         .build()
@@ -346,7 +346,6 @@ class PlaybackController @Inject constructor(
         _currentPositionMs.value = 0L
         _durationMs.value = 0L
         _queue.value = emptyList()
-        // No reseteamos shuffle/repeat: se conservan entre sesiones de cola
     }
 
     fun release() {
@@ -374,13 +373,6 @@ class PlaybackController @Inject constructor(
         /**
          * Intervalo del ticker de posición que alimenta la UI (barra de
          * progreso del mini player y de Now Playing).
-         *
-         * 200 ms (5 actualizaciones/segundo) es más que suficiente para
-         * que una barra de progreso se vea fluida; no hace falta más
-         * que eso. Antes estaba en 16 ms (~60/segundo): cada tick
-         * recombina el [uiState] de [PlayerViewModel], así que un
-         * intervalo tan corto multiplicaba por ~12 el trabajo
-         * innecesario mientras suena música, sin ninguna mejora visual.
          */
         const val POSITION_TICK_MS = 200L
     }

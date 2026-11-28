@@ -18,7 +18,7 @@ import androidx.media3.session.MediaSession
 import github.boludohh.mossic.feature.main.MainActivity
 import github.boludohh.mossic.core.data.repository.CoverRepository
 import github.boludohh.mossic.core.data.repository.PlaybackHistoryRepository
-import github.boludohh.mossic.feature.playback.engine.BassPlayerAdapter
+import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import github.boludohh.mossic.feature.playback.toMediaItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +46,7 @@ import javax.inject.Inject
  *   externos vía MediaSession.
  *
  * Responsabilidades propias:
- * - Crear el [MediaLibrarySession] con [BassPlayerAdapter] como player.
+ * - Crear el [MediaLibrarySession] con [MpvPlayerAdapter] como player.
  * - Gestionar audio focus manualmente (SimpleBasePlayer no lo gestiona).
  * - Pausar la reproducción al desconectarse la salida de audio
  *   (ACTION_AUDIO_BECOMING_NOISY).
@@ -90,14 +90,14 @@ import javax.inject.Inject
 class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
-    private var player: BassPlayerAdapter? = null
+    private var player: MpvPlayerAdapter? = null
 
     private val audioManager by lazy {
         getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
 
-    /** Request de focus activo mientras BASS reproduce; null si no. */
-    private var bassFocusRequest: AudioFocusRequest? = null
+    /** Request de focus activo mientras mpv reproduce; null si no. */
+    private var mpvFocusRequest: AudioFocusRequest? = null
 
     /** Scope dedicado a la suscripción reactiva de la biblioteca. */
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -161,7 +161,7 @@ class PlaybackService : MediaLibraryService() {
     lateinit var audioRepository: AudioRepository
 
     // =========================================================================
-    // Audio focus para BASS
+    // Audio focus para mpv
     // =========================================================================
 
     /**
@@ -194,8 +194,8 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun requestBassFocus() {
-        if (bassFocusRequest != null) return
+    private fun requestMpvFocus() {
+        if (mpvFocusRequest != null) return
         val attrs = android.media.AudioAttributes.Builder()
             .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -205,16 +205,16 @@ class PlaybackService : MediaLibraryService() {
             .setOnAudioFocusChangeListener(focusListener)
             .build()
         if (audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            bassFocusRequest = request
+            mpvFocusRequest = request
         } else {
             // Foco denegado (p. ej. llamada en curso): no sonar encima.
             player?.pause()
         }
     }
 
-    private fun abandonBassFocus() {
-        bassFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-        bassFocusRequest = null
+    private fun abandonMpvFocus() {
+        mpvFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        mpvFocusRequest = null
     }
 
     // =========================================================================
@@ -239,26 +239,21 @@ class PlaybackService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 resumeOnFocusGain = false
-                requestBassFocus()
+                requestMpvFocus()
                 startTracking()
             } else {
                 // Si fue una pérdida transitoria se conserva el foco para
                 // recibir AUDIOFOCUS_GAIN y reanudar.
-                if (!resumeOnFocusGain) abandonBassFocus()
+                if (!resumeOnFocusGain) abandonMpvFocus()
                 stopTracking()
-                // NO hacer flush aquí: el tracking en tiempo real ya acumuló
-                // el tiempo escuchado segundo a segundo. flushSession causaba
-                // doble conteo al sumar el delta completo una segunda vez.
             }
         }
 
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
             player?.let { p ->
-                // ── Verificar si la canción ANTERIOR debe contar como completada ──
+                // -- Verificar si la canción ANTERIOR debe contar como completada --
                 // Solo cuenta si el transition fue por fin natural (AUTO/REPEAT),
                 // NO si fue por seek manual o cambio de playlist.
-                // BassPlayerAdapter no dispara STATE_ENDED entre canciones
-                // (solo al final de la cola), por eso usamos este callback.
                 if (previousMediaId != null &&
                     (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                      reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
@@ -268,8 +263,6 @@ class PlaybackService : MediaLibraryService() {
                     } else {
                         0L
                     }
-                    // maxPositionReachedMs tiene la posición más alta de la canción
-                    // que acaba de terminar (se acumuló durante el tracking)
                     if (maxPositionReachedMs >= completionThreshold && previousDurationMs > 0) {
                         val songIdToComplete = previousMediaId!!
                         serviceScope.launch {
@@ -278,13 +271,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
 
-                // NO hacer flush de sesión anterior aquí: el tracking en tiempo
-                // real ya acumuló todo el playedMs de la canción anterior segundo
-                // a segundo. flushSession causaba doble conteo (sumaba el delta
-                // completo de la canción anterior como si no se hubiera acumulado).
-
-                // ── Preparar estado para la nueva canción ──
-                // Guardar info de la nueva canción (será la "anterior" cuando cambie)
+                // -- Preparar estado para la nueva canción --
                 previousMediaId = mediaItem?.mediaId?.toLongOrNull()
                 previousDurationMs = p.duration.takeIf { it > 0 } ?: 0L
 
@@ -293,7 +280,7 @@ class PlaybackService : MediaLibraryService() {
                 maxPositionReachedMs = 0L
                 currentTrackedSongId = null
 
-                // ── Inicio de nueva sesión (playCount +1) ──
+                // -- Inicio de nueva sesión (playCount +1) --
                 val newMediaId = mediaItem?.mediaId?.toLongOrNull()
                 if (newMediaId != null) {
                     serviceScope.launch {
@@ -305,8 +292,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             // STATE_ENDED: solo se dispara cuando termina la ÚLTIMA canción
-            // de la cola (BassPlayerAdapter no lo pone entre canciones por gapless).
-            // Sirve como respaldo para ese caso edge.
+            // de la cola. Sirve como respaldo para ese caso edge.
             if (playbackState == Player.STATE_ENDED) {
                 player?.let { p ->
                     val duration = p.duration.takeIf { it > 0 } ?: previousDurationMs
@@ -314,9 +300,6 @@ class PlaybackService : MediaLibraryService() {
                         ?: previousMediaId
                     if (mediaId != null) {
                         serviceScope.launch {
-                            // NO hacer flush: el tracking ya acumuló playedMs.
-
-                            // Verificar umbral de completado (90% de la canción)
                             val completionThreshold = if (duration > 0) {
                                 (duration * COMPLETION_THRESHOLD_RATIO).toLong()
                             } else {
@@ -343,11 +326,6 @@ class PlaybackService : MediaLibraryService() {
     // Tracking en tiempo real
     // =========================================================================
 
-    /**
-     * Inicia el polling de tracking que cada 1 segundo acumula el
-     * tiempo escuchado en playedMs. Solo corre mientras suena música.
-     * Es idempotente: no crea un segundo job si ya hay uno activo.
-     */
     private fun startTracking() {
         if (trackingJob?.isActive == true) return
         trackingJob = serviceScope.launch {
@@ -358,29 +336,11 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Detiene el polling de tracking. */
     private fun stopTracking() {
         trackingJob?.cancel()
         trackingJob = null
     }
 
-    /**
-     * Un tick del polling: lee la posición actual del player, calcula
-     * el delta desde la última lectura y acumula playedMs en la BD.
-     *
-     * Este es el ÚNICO mecanismo de acumulación de playedMs en toda
-     * la app. Las llamadas anteriores a flushSession en pausas y
-     * transitions causaban doble conteo y fueron eliminadas.
-     *
-     * Lógica de delta:
-     * - Si el delta es <= 0 (seek hacia atrás o pausa), no se acumula.
-     * - Si el delta es > 5 segundos (seek hacia adelante), se descarta
-     *   porque no representa tiempo realmente escuchado.
-     * - Si el delta está en rango razonable (1ms a 5000ms), se acumula.
-     *
-     * También actualiza maxPositionReachedMs para la detección de
-     * reproducción completa cuando la canción termine.
-     */
     private suspend fun tickTracking() {
         val p = player ?: return
         if (!p.isPlaying) return
@@ -402,7 +362,6 @@ class PlaybackService : MediaLibraryService() {
         }
 
         // También actualizar previousDurationMs si el player ahora la conoce
-        // (a veces BASS tarda unos ms en reportar la duración correcta)
         val knownDuration = p.duration
         if (knownDuration > 0 && previousDurationMs <= 0) {
             previousDurationMs = knownDuration
@@ -424,9 +383,9 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
 
-        val bassPlayer = BassPlayerAdapter(this, Looper.getMainLooper())
-        bassPlayer.addListener(playerListener)
-        player = bassPlayer
+        val mpvPlayer = MpvPlayerAdapter(this, Looper.getMainLooper())
+        mpvPlayer.addListener(playerListener)
+        player = mpvPlayer
 
         // Tocar la notificación abre MainActivity
         val sessionActivity = PendingIntent.getActivity(
@@ -436,7 +395,7 @@ class PlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        mediaSession = MediaLibrarySession.Builder(this, bassPlayer, LibraryCallback())
+        mediaSession = MediaLibrarySession.Builder(this, mpvPlayer, LibraryCallback())
             .setSessionActivity(sessionActivity)
             .build()
 
@@ -457,9 +416,6 @@ class PlaybackService : MediaLibraryService() {
     ): MediaLibrarySession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Si el usuario cierra la app con música sonando, la reproducción
-        // continúa (servicio en primer plano). Si está pausada o vacía,
-        // el servicio se detiene para no quedar vivo innecesariamente.
         val currentPlayer = mediaSession?.player
         if (currentPlayer == null || !currentPlayer.playWhenReady || currentPlayer.mediaItemCount == 0) {
             stopSelf()
@@ -467,7 +423,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        // Cancelar suscripción reactiva y tracking
         librarySubscriptionJob?.cancel()
         librarySubscriptionJob = null
         stopTracking()
@@ -477,7 +432,7 @@ class PlaybackService : MediaLibraryService() {
             unregisterReceiver(noisyReceiver)
             noisyReceiverRegistered = false
         }
-        abandonBassFocus()
+        abandonMpvFocus()
         player?.removeListener(playerListener)
         player?.release()
         player = null
@@ -490,48 +445,19 @@ class PlaybackService : MediaLibraryService() {
     // Sincronización reactiva de playlist
     // =========================================================================
 
-    /**
-     * Se suscribe al Flow de canciones de AudioRepository y actualiza
-     * la playlist del adapter cada vez que la biblioteca cambia.
-     *
-     * El adapter ([BassPlayerAdapter]) se encarga internamente de:
-     - Reemplazar completamente la playlist si el queueId actual es
-     *   QUEUE_LIBRARY (cola global de biblioteca).
-     - Hacer merge reactivo si el queueId es personalizado (ej.
-     *   QUEUE_TRACKS_BY_DATE): actualiza metadatos, elimina borrados,
-     *   conserva el orden, sin interrumpir la reproducción actual.
-     *
-     * **Optimización**: el mapeo de canciones a MediaItems (que incluye
-     * stats de disco para verificar carátulas) se ejecuta en
-     * `Dispatchers.IO` para no bloquear el hilo principal. Solo vuelve
-     * a Main para entregar la lista al adapter.
-     *
-     * Usa [collectLatest] para cancelar automáticamente la emisión
-     * anterior si llega una nueva antes de terminar el mapeo, evitando
-     * trabajo redundante.
-     */
     private fun subscribeToLibraryChanges() {
-        val bassPlayer = player ?: return
+        val mpvPlayer = player ?: return
 
         librarySubscriptionJob = serviceScope.launch {
             audioRepository.songs.collectLatest { songs ->
-                // Mapeo en IO: cada toMediaItem hace stats de disco para
-                // verificar si la carátula existe. Con bibliotecas grandes
-                // esto puede ser costoso, por eso se mueve fuera de Main.
                 val mediaItems = withContext(Dispatchers.IO) {
                     songs.map { it.toMediaItem(coverRepository) }
                 }
-                bassPlayer.updateLibraryPlaylist(mediaItems)
+                mpvPlayer.updateLibraryPlaylist(mediaItems)
             }
         }
     }
 
-    /**
-     * Callback de la sesión. Por ahora se deja el comportamiento por
-     * defecto de Media3: la navegación de biblioteca para Android Auto
-     * se implementará en una fase futura; la reproducción, notificación
-     * y controles externos ya funcionan con la sesión actual.
-     */
     private class LibraryCallback : MediaLibrarySession.Callback
 
     // =========================================================================
@@ -539,27 +465,8 @@ class PlaybackService : MediaLibraryService() {
     // =========================================================================
 
     private companion object {
-        /** Intervalo del polling de tracking en milisegundos. */
         const val TRACKING_INTERVAL_MS = 1000L
-
-        /**
-         * Delta máximo razonable entre dos lecturas consecutivas del
-         * polling. Si el delta es mayor, se considera un seek hacia
-         * adelante y no se acumula como tiempo escuchado.
-         *
-         * 5 segundos de margen: cubre el caso de que el polling se
-         * retrasara temporalmente (GC pause, etc.) sin falsos positivos.
-         */
         const val MAX_REASONABLE_DELTA_MS = 5000L
-
-        /**
-         * Porcentaje mínimo de la canción que debe haberse escuchado
-         * para contar como reproducción completada (0.90 = 90%).
-         *
-         * Con esto, si un usuario hace seek al último segundo de una
-         * canción de 3 minutos, maxPositionReachedMs será bajo y no
-         * contará como completada. Si la escucha completa, sí cuenta.
-         */
         const val COMPLETION_THRESHOLD_RATIO = 0.90
     }
 }
