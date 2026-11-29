@@ -18,7 +18,11 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "github.boludohh.mossic"
-    compileSdk = 37
+    compileSdk {
+         version = release(37) {
+             minorApiLevel = 2
+         }
+    }
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
