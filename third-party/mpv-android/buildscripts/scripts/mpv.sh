@@ -15,9 +15,17 @@ fi
 
 unset CC CXX # meson wants these unset
 
+# Audio-only libmpv: no scripting, no network backend, no video output and no
+# hardware decoding. gl must be disabled explicitly because its meson option
+# defaults to 'enabled' and meson.build errors out when gl is enabled but no
+# OpenGL output is found. libass and libplacebo stay: mpv links both
+# unconditionally.
 meson setup $build --cross-file "$prefix_dir"/crossfile.txt \
 	--default-library shared \
-	-Diconv=disabled -D{lua,libcurl}=enabled \
+	-Diconv=disabled -Dlua=disabled -Dlibcurl=disabled \
+	-Dlibavdevice=disabled \
+	-Dgl=disabled -Dplain-gl=disabled -Degl=disabled -Degl-android=disabled \
+	-Dvulkan=disabled -Dandroid-media-ndk=disabled \
 	-Dlibmpv=true -Dcplayer=false \
 	-Dmanpage-build=disabled
 

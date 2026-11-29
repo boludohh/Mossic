@@ -14,8 +14,11 @@ else
 fi
 
 unset CC CXX
+# No GPU backend is needed: mpv is built with gl/vulkan disabled and Mossic
+# plays with vo=null. libplacebo itself stays because mpv links it
+# unconditionally.
 meson setup $build --cross-file "$prefix_dir"/crossfile.txt \
-	-Dvulkan=disabled -Ddemos=false
+	-Dvulkan=disabled -Dopengl=disabled -Ddemos=false
 
 ninja -C $build -j$cores
 DESTDIR="$prefix_dir" ninja -C $build install

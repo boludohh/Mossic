@@ -21,21 +21,20 @@ v_curl=8.21.0
 
 
 ## Dependency tree
+# Mossic is audio-only: lua, curl, mbedtls and dav1d are no longer built.
+# libxml2 stays because fontconfig (required by libass) uses it as XML backend.
+# The version variables above are kept because ci_tarball still references them.
 
-dep_mbedtls=()
-dep_dav1d=()
 dep_libxml2=()
-dep_ffmpeg=(mbedtls dav1d libxml2)
+dep_ffmpeg=()
 dep_freetype2=()
 dep_fontconfig=(libxml2 freetype2)
 dep_fribidi=()
 dep_harfbuzz=()
 dep_unibreak=()
 dep_libass=(freetype2 fontconfig fribidi harfbuzz unibreak)
-dep_lua=()
 dep_libplacebo=()
-dep_curl=(mbedtls)
-dep_mpv=(ffmpeg libass lua libplacebo curl)
+dep_mpv=(ffmpeg libass libplacebo)
 dep_mpv_android=(mpv)
 
 
