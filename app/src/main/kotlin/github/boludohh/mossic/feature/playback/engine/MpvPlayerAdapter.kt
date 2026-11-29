@@ -31,6 +31,9 @@ import kotlin.math.max
  * - Items with missing or empty file paths are mapped to `file:///dev/null`
  *   placeholders so that the mpv playlist size always matches [currentPlaylist].
  *   This keeps `playlist-play-index` aligned with the Media3 timeline.
+ * - Playlist rebuilds use [clearMpvPlaylistCompletely] to ensure the mpv playlist
+ *   is fully empty before appending new entries, preventing index desync caused
+ *   by `playlist-clear` preserving the currently playing entry.
  *
  * ## Threading
  * All mutable state is touched only from the player Looper.
@@ -562,6 +565,28 @@ class MpvPlayerAdapter(
     }
 
     /**
+     * Clears the mpv playlist completely, including the currently playing entry.
+     *
+     * mpv's `playlist-clear` command removes all entries except the one currently
+     * playing. To ensure the playlist is fully empty before rebuilding, this
+     * function:
+     * 1. Executes `playlist-clear` to remove all but the current entry.
+     * 2. Queries `playlist-pos` to check if a current entry still exists.
+     * 3. If it does, executes `playlist-remove current` to delete it.
+     *
+     * After this function returns, the mpv playlist is guaranteed to be empty,
+     * so subsequent `loadfile append` and `playlist-play-index` commands will
+     * target the correct indices.
+     */
+    private fun clearMpvPlaylistCompletely() {
+        MPVLib.command(arrayOf("playlist-clear"))
+        val currentPos = MPVLib.getPropertyInt("playlist-pos")
+        if (currentPos != null && currentPos >= 0) {
+            MPVLib.command(arrayOf("playlist-remove", "current"))
+        }
+    }
+
+    /**
      * Replaces the mpv internal playlist with [currentPlaylist] and
      * positions playback at the given index / offset.
      *
@@ -573,7 +598,7 @@ class MpvPlayerAdapter(
     private fun syncPlaylistToMpv(startIndex: Int, startPositionMs: Long) {
         if (!mpvReady) return
 
-        MPVLib.command(arrayOf("playlist-clear"))
+        clearMpvPlaylistCompletely()
 
         for (item in currentPlaylist) {
             val path = item.loadablePath()
@@ -597,16 +622,26 @@ class MpvPlayerAdapter(
      *
      * Same placeholder strategy as [syncPlaylistToMpv] to keep indices
      * aligned between the Kotlin playlist and the mpv playlist.
+     *
+     * If the player was paused before the rebuild, it remains paused after
+     * selecting the new index to avoid unexpected playback resumption.
      */
     private fun reloadMpvPlaylist() {
         if (!mpvReady) return
-        MPVLib.command(arrayOf("playlist-clear"))
+        val wasPaused = !currentPlayWhenReady
+
+        clearMpvPlaylistCompletely()
+
         for (item in currentPlaylist) {
             val path = item.loadablePath()
             MPVLib.command(arrayOf("loadfile", path ?: PLACEHOLDER_URI, "append"))
         }
         if (currentIndex in currentPlaylist.indices) {
             MPVLib.command(arrayOf("playlist-play-index", currentIndex.toString()))
+        }
+
+        if (wasPaused) {
+            MPVLib.command(arrayOf("set", "pause", "yes"))
         }
     }
 
