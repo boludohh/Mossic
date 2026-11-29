@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TwedMusic</string>
+    <string name="app_name">Mossic</string>
     <string name="main_placeholder">Main screen</string>
     <string name="main_songs_count">%1$d tracks</string>
     <string name="main_artists_count">%1$d artists</string>
@@ -98,4 +98,7 @@
     <string name="cd_settings">Settings</string>
     <string name="cd_edit_audio">Edit audio</string>
     <string name="cd_lyrics">Lyrics</string>
+    <string name="unknown_track">Unknown Track</string>
+    <string name="unknown_artist">Unknown Artist</string>
+    <string name="track_duration_artist">%1$s · %2$s</string>
 </resources>

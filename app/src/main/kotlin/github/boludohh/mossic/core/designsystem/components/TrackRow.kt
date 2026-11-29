@@ -40,32 +40,73 @@ import github.boludohh.mossic.R
 import github.boludohh.mossic.core.model.Song
 import java.io.File
 
+/** Height of the full row. */
+private val RowHeight = 72.dp
+
+/** Cover art size (square). */
+private val CoverSize = 52.dp
+
+/** Corner radius of the cover art. */
+private val CoverCorner = 8.dp
+
+/** Cover art to left screen edge (same margin as the tab title and count). */
+private val CoverLeftEdge = 24.dp
+
+/** Vertical breathing room above/below the cover: (72 - 52) / 2 = 10dp. */
+private val CoverVerticalPadding = (RowHeight - CoverSize) / 2
+
+/** Cover art to text block spacing. */
+private val CoverToTextSpacing = 16.dp
+
+/** Text block end padding (truncation limit before the more vert area). */
+private val TextEndPadding = 15.dp
+
+/** Title to second line vertical separation. */
+private val TitleToSubtitleSpacing = 4.dp
+
+/** Placeholder icon size inside the cover. */
+private val PlaceholderIconSize = 26.dp
+
+/** More vert touch area width. */
+private val MoreTouchWidth = 44.dp
+
+/** More vert glyph size. */
+private val MoreGlyphSize = 24.dp
+
+/** More vert touch area right edge from the screen edge. */
+private val MoreRightEdge = 15.dp
+
+/** Vertical padding to center the more glyph: (72 - 24) / 2 = 24dp. */
+private val MoreGlyphVerticalPadding = (RowHeight - MoreGlyphSize) / 2
+
 /** Thickness of the left vertical bar for the current track indicator. */
 private val CurrentTrackAccentWidth = 3.dp
 
 /**
  * Individual track row for playback lists.
  *
- * Renders a 64dp tall full-width row (edge to edge), with touch area
+ * Renders a 72dp tall full-width row (edge to edge), with touch area
  * across the entire surface to start playback when tapping any part
  * of the row.
  *
  * ## Visual composition
  * - **Cover art** (left, 52×52dp, 8dp corners): loaded via Coil from
  *   the cover file extracted by TagLib during scanning. If the song
- *   has no cover, a placeholder with `surfaceVariant` background and
- *   the [R.drawable.ic_music_note_filled] icon centered (26dp) is shown.
- * - **Texts** (center): title (16sp) at 10dp from the top of the
- *   container, artist (13sp) 4dp below the title. Both with visual
- *   truncation with "..." if they exceed the 15dp limit before the
- *   duration text (visual only, the actual song data is never modified).
- * - **Duration** (right, 13sp): actual track duration in mm:ss format
- *   (or h:mm:ss), vertically centered.
- * - **More vert icon** (far right): 24dp glyph inside a 44×64dp touch
+ *   has no cover, a placeholder with the `surface` background and the
+ *   [R.drawable.ic_music_note_filled] icon centered (26dp) is shown.
+ *   The cover is vertically centered: (72 - 52) / 2 = 10dp top/bottom.
+ * - **Texts** (center): title (16sp) and a second line (13sp) with the
+ *   duration and the artist joined by a middle dot (·), e.g.
+ *   "08:45 · Artist". The block is vertically centered within the
+ *   cover's 52dp band. Both lines truncate with ellipsis if they exceed
+ *   the available width (visual only, the song data is never modified).
+ *   Blank tags fall back to the localized "Unknown Track" /
+ *   "Unknown Artist" strings.
+ * - **More vert icon** (far right): 24dp glyph inside a 44×72dp touch
  *   area located 15dp from the right edge (same margin as the search
- *   icon in TopActionBar). Vertically centered by construction: 20dp
- *   optical padding top and bottom (20 + 24 + 20 = 64dp). With
- *   independent [onMoreClick] callback from the row's playback tap.
+ *   icon in TopActionBar). Vertically centered by construction: 24dp
+ *   optical padding top and bottom (24 + 24 + 24 = 72dp). Independent
+ *   [onMoreClick] callback from the row's playback tap.
  *
  * ## Current track indicator
  * When [isCurrentTrack] is true, a left vertical bar of
@@ -73,7 +114,7 @@ private val CurrentTrackAccentWidth = 3.dp
  * the row, as a purely visual overlay (does not alter the layout or
  * displace cover art or texts). The color comes from
  * [MossicTheme.colors.border.active] (maximum contrast of the active
- * theme). The actual container is NOT modified: it remains 64dp tall
+ * theme). The actual container is NOT modified: it remains 72dp tall
  * and full-width. The indicator updates reactively according to the
  * player state (not according to user taps), so repeatedly tapping
  * the same track does not cause flickering.
@@ -95,11 +136,9 @@ private val CurrentTrackAccentWidth = 3.dp
  * ## Optical separations
  * - Cover art to left edge: 24dp (same as the tab title and count margin).
  * - Cover art to texts: 16dp.
- * - Texts to duration: 15dp (truncation limit with ellipsis).
- * - Duration to more vert glyph: 16dp (6dp separator + 10dp centering
- *   of the 24dp glyph within its 44dp touch area).
- * - Title to container top: 10dp.
- * - Title-artist vertical separation: 4dp.
+ * - Texts end padding (truncation limit before the more vert area): 15dp.
+ * - Title to second line vertical separation: 4dp.
+ * - Cover vertical breathing room: 10dp top and bottom.
  * - Row-to-row vertical separation: 0dp (rows touch each other).
  *
  * ## Cover art integrity guarantee
@@ -129,11 +168,16 @@ fun TrackRow(
 ) {
     val titleColor = MossicTheme.colors.text.primary
     val subtitleColor = MossicTheme.colors.text.secondary
-    val metaColor = MossicTheme.colors.text.tertiary
     val placeholderBg = MossicTheme.colors.surface
     val placeholderIconColor = MossicTheme.colors.icon.deco.surface
     val currentTrackAccentColor = MossicTheme.colors.border.active.surface
     val density = LocalDensity.current
+
+    // Localized fallbacks for blank tags.
+    val unknownTrack = stringResource(R.string.unknown_track)
+    val unknownArtist = stringResource(R.string.unknown_artist)
+    val titleText = song.title.ifBlank { unknownTrack }
+    val artistText = song.artist.ifBlank { unknownArtist }
 
     // Custom InteractionSource to disable Material ripple
     val rowInteractionSource = remember { MutableInteractionSource() }
@@ -143,17 +187,16 @@ fun TrackRow(
     // (purely visual overlay).
     val rowBackground = MossicTheme.colors.bg
 
-    // Thumbnail size in pixels for Coil.
+    // Thumbnail size in pixels for Coil, derived from the 52dp constant.
     // Coil performs downsampling during decode (inSampleSize) instead
     // of loading the full image, reducing the memory peak when scrolling.
     // The visual result is identical.
-    // density.density is the screen density float (e.g., 2.0 for xxhdpi).
-    val thumbnailPx = (52 * density.density).toInt()
+    val thumbnailPx = with(density) { CoverSize.roundToPx() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .height(RowHeight)
             .background(rowBackground)
             // Left vertical bar: current track indicator.
             // Drawn AFTER the content; does not displace layout.
@@ -173,16 +216,20 @@ fun TrackRow(
                 indication = null,
                 onClick = onClick
             )
-            .padding(end = 15.dp) // Right margin of the more vert touch area
+            .padding(end = MoreRightEdge) // Right margin of the more vert touch area
     ) {
         // Cover art (or placeholder if there is no cover).
         // The cover art is vertically centered within the container:
-        // (64dp - 52dp) / 2 = 6dp top/bottom padding.
+        // (72dp - 52dp) / 2 = 10dp top/bottom padding.
         Box(
             modifier = Modifier
-                .padding(start = 24.dp, top = 6.dp, bottom = 6.dp)
-                .size(52.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .padding(
+                    start = CoverLeftEdge,
+                    top = CoverVerticalPadding,
+                    bottom = CoverVerticalPadding
+                )
+                .size(CoverSize)
+                .clip(RoundedCornerShape(CoverCorner))
                 .background(placeholderBg),
             contentAlignment = Alignment.Center
         ) {
@@ -191,7 +238,7 @@ fun TrackRow(
                 painter = painterResource(id = R.drawable.ic_music_note_filled),
                 contentDescription = null,
                 tint = placeholderIconColor,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(PlaceholderIconSize)
             )
 
             // Cover art on top of the placeholder (only if it exists).
@@ -204,25 +251,25 @@ fun TrackRow(
                     .build()
                 AsyncImage(
                     model = request,
-                    contentDescription = song.title,
+                    contentDescription = titleText,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().fillMaxHeight()
                 )
             }
         }
 
-        // Text block: title at 10dp from the top, artist 4dp below.
-        // weight(1f) limits the available width: if the title or
-        // artist exceed the 15dp limit before the duration, they are
-        // visually truncated with "..." (TextOverflow.Ellipsis).
+        // Text block: title + second line (duration · artist), vertically
+        // centered within the cover's 52dp band. weight(1f) limits the
+        // available width: lines that exceed the 15dp limit before the
+        // more vert area are visually truncated with "..." (ellipsis).
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight()
-                .padding(start = 16.dp, end = 15.dp, top = 10.dp, bottom = 10.dp)
+                .align(Alignment.CenterVertically)
+                .padding(start = CoverToTextSpacing, end = TextEndPadding)
         ) {
             Text(
-                text = song.title,
+                text = titleText,
                 style = MaterialTheme.typography.bodyLarge,
                 color = titleColor,
                 maxLines = 1,
@@ -230,10 +277,14 @@ fun TrackRow(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(TitleToSubtitleSpacing))
 
             Text(
-                text = song.artist,
+                text = stringResource(
+                    R.string.track_duration_artist,
+                    formatDuration(song.duration),
+                    artistText
+                ),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 13.sp,
                     lineHeight = 16.sp
@@ -245,28 +296,12 @@ fun TrackRow(
             )
         }
 
-        // Actual track duration, vertically centered
-        Text(
-            text = formatDuration(song.duration),
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 13.sp,
-                lineHeight = 16.sp
-            ),
-            color = metaColor,
-            maxLines = 1,
-            modifier = Modifier.align(Alignment.CenterVertically)
-        )
-
-        // Separator: 6dp + 10dp centering of the glyph in its touch
-        // area = 16dp optical between the duration and the more vert glyph.
-        Spacer(modifier = Modifier.width(6.dp))
-
         // Custom InteractionSource for more vert (no ripple)
         val moreInteractionSource = remember { MutableInteractionSource() }
 
-        // More vert icon: 44×64dp touch area (full container height),
-        // with 20dp optical vertical padding top and bottom to center
-        // the 24dp glyph by construction (20 + 24 + 20 = 64dp). The
+        // More vert icon: 44×72dp touch area (full container height),
+        // with 24dp optical vertical padding top and bottom to center
+        // the 24dp glyph by construction (24 + 24 + 24 = 72dp). The
         // horizontal center of the glyph is at 37dp from the right
         // edge of the container, aligned with the TopActionBar search
         // icon. The clickable consumes the event before it reaches the
@@ -274,21 +309,21 @@ fun TrackRow(
         // playback.
         Box(
             modifier = Modifier
-                .width(44.dp)
+                .width(MoreTouchWidth)
                 .fillMaxHeight()
                 .clickable(
                     interactionSource = moreInteractionSource,
                     indication = null,
                     onClick = onMoreClick
                 )
-                .padding(vertical = 20.dp),
+                .padding(vertical = MoreGlyphVerticalPadding),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_more_vert),
                 contentDescription = stringResource(R.string.cd_more_options),
                 tint = MossicTheme.colors.icon.inactive.bg,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(MoreGlyphSize)
             )
         }
     }

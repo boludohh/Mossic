@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mussic</string>
+    <string name="app_name">Mossic</string>
     <string name="main_placeholder">Pantalla principal</string>
     <string name="main_songs_count">%1$d pistas</string>
     <string name="main_artists_count">%1$d artistas</string>
@@ -98,4 +98,7 @@
     <string name="cd_settings">Ajustes</string>
     <string name="cd_edit_audio">Editar audio</string>
     <string name="cd_lyrics">Letras</string>
+    <string name="unknown_track">Pista desconocida</string>
+    <string name="unknown_artist">Artista desconocido</string>
+    <string name="track_duration_artist">%1$s · %2$s</string>
 </resources>
