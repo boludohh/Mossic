@@ -28,6 +28,9 @@ import kotlin.math.max
  * - Position is read on demand from mpv in [getState] to avoid a periodic tick.
  *   A cached [lastKnownPositionMs] is updated by property observers so the final
  *   position can be published on `MPV_EVENT_END_FILE` before the track index changes.
+ * - Items with missing or empty file paths are mapped to `file:///dev/null`
+ *   placeholders so that the mpv playlist size always matches [currentPlaylist].
+ *   This keeps `playlist-play-index` aligned with the Media3 timeline.
  *
  * ## Threading
  * All mutable state is touched only from the player Looper.
@@ -545,8 +548,27 @@ class MpvPlayerAdapter(
     // =========================================================================
 
     /**
+     * Resolves the loadable path for a [MediaItem].
+     *
+     * Returns `null` when the item has no usable local URI (deleted file,
+     * not-yet-synced entry, etc.). Callers must map such items to
+     * [PLACEHOLDER_URI] so that the mpv playlist keeps the same length as
+     * [currentPlaylist] and `playlist-play-index` stays aligned with the
+     * Media3 timeline.
+     */
+    private fun MediaItem.loadablePath(): String? {
+        val path = localConfiguration?.uri?.path
+        return if (!path.isNullOrEmpty()) path else null
+    }
+
+    /**
      * Replaces the mpv internal playlist with [currentPlaylist] and
      * positions playback at the given index / offset.
+     *
+     * Items without a usable file path are mapped to [PLACEHOLDER_URI]
+     * so that the mpv playlist length always matches [currentPlaylist].
+     * Without this, skipping items with missing paths would shift every
+     * subsequent `playlist-play-index` and play the wrong track.
      */
     private fun syncPlaylistToMpv(startIndex: Int, startPositionMs: Long) {
         if (!mpvReady) return
@@ -554,10 +576,8 @@ class MpvPlayerAdapter(
         MPVLib.command(arrayOf("playlist-clear"))
 
         for (item in currentPlaylist) {
-            val path = item.localConfiguration?.uri?.path
-            if (!path.isNullOrEmpty()) {
-                MPVLib.command(arrayOf("loadfile", path, "append"))
-            }
+            val path = item.loadablePath()
+            MPVLib.command(arrayOf("loadfile", path ?: PLACEHOLDER_URI, "append"))
         }
 
         if (startIndex in currentPlaylist.indices) {
@@ -574,15 +594,16 @@ class MpvPlayerAdapter(
     /**
      * Rebuilds the mpv playlist from [currentPlaylist] after an additive
      * or structural change (add / remove / move / library update).
+     *
+     * Same placeholder strategy as [syncPlaylistToMpv] to keep indices
+     * aligned between the Kotlin playlist and the mpv playlist.
      */
     private fun reloadMpvPlaylist() {
         if (!mpvReady) return
         MPVLib.command(arrayOf("playlist-clear"))
         for (item in currentPlaylist) {
-            val path = item.localConfiguration?.uri?.path
-            if (!path.isNullOrEmpty()) {
-                MPVLib.command(arrayOf("loadfile", path, "append"))
-            }
+            val path = item.loadablePath()
+            MPVLib.command(arrayOf("loadfile", path ?: PLACEHOLDER_URI, "append"))
         }
         if (currentIndex in currentPlaylist.indices) {
             MPVLib.command(arrayOf("playlist-play-index", currentIndex.toString()))
@@ -694,6 +715,16 @@ class MpvPlayerAdapter(
 
     companion object {
         private const val TAG = "MpvPlayerAdapter"
+
+        /**
+         * Placeholder URI used for playlist entries whose backing file is
+         * missing or whose path is empty. mpv resolves `file:///dev/null`
+         * successfully but fails to decode it as audio, which makes it skip
+         * to the next entry. The placeholder keeps the mpv playlist length
+         * equal to [currentPlaylist] so that `playlist-play-index` stays
+         * aligned with the Media3 timeline.
+         */
+        private const val PLACEHOLDER_URI = "file:///dev/null"
 
         /** Identifier for the global library queue. */
         const val QUEUE_LIBRARY = "library"
