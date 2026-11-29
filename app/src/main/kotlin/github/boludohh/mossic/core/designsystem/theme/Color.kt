@@ -3,47 +3,47 @@ package github.boludohh.mossic.core.designsystem.theme
 import androidx.compose.ui.graphics.Color
 
 // =========================================================================
-// Paletas de TwedMusic (valores hex de los tokens semánticos)
+// Mossic palettes (hex values of the semantic tokens)
 // =========================================================================
 //
-// Este archivo contiene SOLO los valores de cada tema. El significado de
-// cada token (y cuándo usarlo) está documentado en TwedColors.kt.
+// This file contains ONLY the values of each theme. The meaning of each
+// token (and when to use it) is documented in MossicColors.kt.
 //
-// TwedMusic soporta 3 temas, todos en escala de grises:
+// Mossic supports 3 themes, all in grayscale:
 //
-// - LIGHT: fondo blanco (#FFFFFF) y capas que van de más claro a más
-//   oscuro (surface #EEEEEE → e4 #D8D8D8). Conserva los valores de la
-//   paleta original de la app; los tokens que no existían (e2-e4,
-//   bordes desactivados, acción, estados, controles) se derivaron de
-//   ella. Sus saltos entre e2 y e4 son pequeños: ahí las capas se
-//   distinguen sobre todo por los bordes.
-// - DARK: fondo gris muy oscuro (#151515). Cada capa elevada es un poco
-//   más clara que la anterior (surface #262626 → e4 #424242).
-// - NIGHT: fondo negro puro (#000000), pensado para pantallas AMOLED
-//   (apaga píxeles y ahorra batería). Sus capas usan saltos más
-//   pequeños que Dark para conservar el negro en el fondo.
+// - LIGHT: white background (#FFFFFF) and layers going from lighter to
+//   darker (surface #EEEEEE -> e4 #D8D8D8). Keeps the values of the app's
+//   original palette; the tokens that did not exist (e2-e4, disabled
+//   borders, action, states, controls) were derived from it. Its jumps
+//   between e2 and e4 are small: there the layers are distinguished
+//   mainly by the borders.
+// - DARK: very dark gray background (#151515). Each raised layer is a bit
+//   lighter than the previous one (surface #262626 -> e4 #424242).
+// - NIGHT: pure black background (#000000), intended for AMOLED screens
+//   (turns off pixels and saves battery). Its layers use smaller jumps
+//   than Dark to keep the background black.
 //
-// Contraste (WCAG, verificado contra el peor caso de cada tema):
-// - Dark y Night: texto primario, secundario y terciario con mínimo
-//   4.5:1; iconos inactivos con mínimo 3:1; texto de estado (error,
-//   warning, success) sobre cualquier capa con mínimo 4.5:1.
-// - Light: texto primario y secundario con mínimo 4.5:1. El terciario
-//   (#6E6E73) pasa 4.5:1 sobre bg y baja a 3.56:1 sobre e4; success
-//   da 4.31:1 sobre e4.
-// - Iconos y bordes activos: más de 8:1 en los 3 temas.
+// Contrast (WCAG, verified against the worst case of each theme):
+// - Dark and Night: primary, secondary and tertiary text with a minimum
+//   of 4.5:1; inactive icons with a minimum of 3:1; state text (error,
+//   warning, success) on any layer with a minimum of 4.5:1.
+// - Light: primary and secondary text with a minimum of 4.5:1. Tertiary
+//   (#6E6E73) passes 4.5:1 on bg and drops to 3.56:1 on e4; success
+//   gives 4.31:1 on e4.
+// - Active icons and borders: more than 8:1 in the 3 themes.
 //
-// Valores con transparencia: se escriben como color opaco + `copy(alpha)`
-// (por ejemplo, blanco al 12%). Se dibujan sobre el contenido.
+// Values with transparency: written as opaque color + `copy(alpha)`
+// (for example, white at 12%). They are drawn over the content.
 //
-// Para agregar un tema nuevo: crear otra instancia de TwedColors aquí,
-// agregar su valor a ThemeMode y mapearlo en TwedMusicTheme (Theme.kt).
+// To add a new theme: create another instance of MossicColors here,
+// add its value to ThemeMode and map it in MossicMusicTheme (Theme.kt).
 
 // =========================================================================
-// Tema Light (claro)
+// Light theme
 // =========================================================================
 
-/** Tema Light (claro) */
-val LightTwedColors = TwedColors(
+/** Light theme */
+val LightMossicColors = MossicColors(
     bg = Color(0xFFFFFFFF),
     surface = Color(0xFFEEEEEE),
     e1 = Color(0xFFE4E4E4),
@@ -162,11 +162,11 @@ val LightTwedColors = TwedColors(
 )
 
 // =========================================================================
-// Tema Dark (oscuro)
+// Dark theme
 // =========================================================================
 
-/** Tema Dark (oscuro) */
-val DarkTwedColors = TwedColors(
+/** Dark theme */
+val DarkMossicColors = MossicColors(
     bg = Color(0xFF151515),
     surface = Color(0xFF262626),
     e1 = Color(0xFF2C2C2C),
@@ -285,11 +285,11 @@ val DarkTwedColors = TwedColors(
 )
 
 // =========================================================================
-// Tema Night (negro puro AMOLED)
+// Night theme (pure black AMOLED)
 // =========================================================================
 
-/** Tema Night (negro puro AMOLED) */
-val NightTwedColors = TwedColors(
+/** Night theme (pure black AMOLED) */
+val NightMossicColors = MossicColors(
     bg = Color(0xFF000000),
     surface = Color(0xFF121212),
     e1 = Color(0xFF1A1A1A),

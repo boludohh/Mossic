@@ -10,50 +10,49 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 
 // =========================================================================
-// CompositionLocals del tema
+// Theme CompositionLocals
 // =========================================================================
 //
-// Los colores semánticos de TwedMusic se leen con `TwedTheme.colors`
-// (ver TwedColors.kt). Aquí solo viven los locals que no son colores.
+// The semantic colors of Mossic are read with `MossicTheme.colors`
+// (see MossicColors.kt). Only the locals that are not colors live here.
 
 /**
- * Modo de tema (Light, Dark o Night) de la composición actual.
+ * Theme mode (Light, Dark or Night) of the current composition.
  *
- * Durante la animación de cambio de tema conviven dos composiciones con
- * temas distintos (la actual y la que se revela), y cada una ve su
- * propio valor. El botón de tema lo usa para mostrar el icono que
- * corresponde al tema de la capa donde se dibuja.
+ * During the theme-change animation, two compositions with different
+ * themes coexist (the current one and the one being revealed), and each
+ * sees its own value. The theme button uses it to show the icon that
+ * corresponds to the theme of the layer where it is drawn.
  */
 val LocalThemeMode = compositionLocalOf { ThemeMode.LIGHT }
 
 /**
- * Familia de fuentes activa según el idioma actual.
- * IBM Plex Sans para idiomas no árabes; IBM Plex Sans Arabic para árabe.
+ * Active font family according to the current language.
+ * IBM Plex Sans for non-Arabic languages; IBM Plex Sans Arabic for Arabic.
  */
 val LocalAppFontFamily = compositionLocalOf { IBMPlexSansFamily }
 
 // =========================================================================
-// Esquema de color Material3
+// Material3 color scheme
 // =========================================================================
 //
-// Mapeo de los tokens semánticos a los slots de Material3 para que los
-// componentes de Material (Slider, Switch, TextField, BottomSheet, etc.)
-// usen la misma paleta sin configuración adicional.
+// Mapping of the semantic tokens to the Material3 slots so that the
+// Material components (Slider, Switch, TextField, BottomSheet, etc.)
+// use the same palette without additional configuration.
 //
-// Decisiones clave:
-// - `primary`/`onPrimary` = action.bg / action.on (acción principal
-//   invertida, sin color de acento propio).
-// - `background` y `surface` = bg; `surfaceVariant` = surface (las
-//   tarjetas); los `surfaceContainer*` recorren e1..e3 para que
-//   diálogos, menús y hojas no caigan en los grises con tinte de
-//   Material por defecto.
-// - `tertiary` = success.fg y `error` = error.fg: sirven como color de
-//   texto/icono sobre cualquier capa. Su `on*` es el fondo del tema.
-// - `outline`/`outlineVariant` = bordes decorativos de surface y e1.
-// - `inverseSurface`/`inverseOnSurface` = texto principal / texto
-//   inverso (snackbars invertidos).
+// Key decisions:
+// - `primary`/`onPrimary` = action.bg / action.on (inverted primary
+//   action, without its own accent color).
+// - `background` and `surface` = bg; `surfaceVariant` = surface (the
+//   cards); the `surfaceContainer*` run through e1..e3 so that dialogs,
+//   menus and sheets do not fall into the Material default tinted grays.
+// - `tertiary` = success.fg and `error` = error.fg: they work as a
+//   text/icon color on any layer. Their `on*` is the theme background.
+// - `outline`/`outlineVariant` = decorative borders of surface and e1.
+// - `inverseSurface`/`inverseOnSurface` = primary text / inverse text
+//   (inverted snackbars).
 
-private fun TwedColors.toMaterialColorScheme(isLight: Boolean): ColorScheme {
+private fun MossicColors.toMaterialColorScheme(isLight: Boolean): ColorScheme {
     val base = if (isLight) lightColorScheme() else darkColorScheme()
     return base.copy(
         primary = action.bg,
@@ -96,45 +95,45 @@ private fun TwedColors.toMaterialColorScheme(isLight: Boolean): ColorScheme {
 }
 
 // =========================================================================
-// Tema principal de TwedMusic
+// Main Mossic theme
 // =========================================================================
 
 /**
- * Tema principal de TwedMusic.
+ * Main Mossic theme.
  *
- * Aplica la paleta del [themeMode] indicado (Light, Dark o Night). Los
- * colores dinámicos del sistema quedan deliberadamente desactivados:
- * TwedMusic siempre usa sus propios colores definidos para cada tema.
+ * Applies the palette of the given [themeMode] (Light, Dark or Night).
+ * The system dynamic colors are deliberately disabled: Mossic always
+ * uses its own colors defined for each theme.
  *
- * Provee:
- * - [LocalTwedColors] (acceso con `TwedTheme.colors`): los tokens
- *   semánticos del tema.
- * - [LocalThemeMode]: el modo de tema de esta composición.
- * - El `MaterialTheme` con el esquema de color mapeado desde los tokens
- *   y la tipografía construida con [LocalAppFontFamily], provista por
- *   ThemeSwitcherHost según el idioma activo (IBM Plex Sans o IBM Plex
- *   Sans Arabic).
+ * Provides:
+ * - [LocalMossicColors] (access with `MossicTheme.colors`): the semantic
+ *   tokens of the theme.
+ * - [LocalThemeMode]: the theme mode of this composition.
+ * - The `MaterialTheme` with the color scheme mapped from the tokens
+ *   and the typography built with [LocalAppFontFamily], provided by
+ *   ThemeSwitcherHost according to the active language (IBM Plex Sans or
+ *   IBM Plex Sans Arabic).
  */
 @Composable
-fun TwedMusicTheme(
+fun MossicMusicTheme(
     themeMode: ThemeMode,
     content: @Composable () -> Unit
 ) {
-    val twedColors = when (themeMode) {
-        ThemeMode.LIGHT -> LightTwedColors
-        ThemeMode.DARK -> DarkTwedColors
-        ThemeMode.NIGHT -> NightTwedColors
+    val mossicColors = when (themeMode) {
+        ThemeMode.LIGHT -> LightMossicColors
+        ThemeMode.DARK -> DarkMossicColors
+        ThemeMode.NIGHT -> NightMossicColors
     }
     val colorScheme = remember(themeMode) {
-        twedColors.toMaterialColorScheme(isLight = themeMode == ThemeMode.LIGHT)
+        mossicColors.toMaterialColorScheme(isLight = themeMode == ThemeMode.LIGHT)
     }
 
-    // Construir tipografía usando la familia provista por LocalAppFontFamily
+    // Build typography using the family provided by LocalAppFontFamily
     val typography = buildTypography(LocalAppFontFamily.current)
 
     CompositionLocalProvider(
         LocalThemeMode provides themeMode,
-        LocalTwedColors provides twedColors
+        LocalMossicColors provides mossicColors
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

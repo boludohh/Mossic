@@ -1,26 +1,25 @@
 package github.boludohh.mossic.core.designsystem.theme
 
 /**
- * Modos de tema disponibles en TwedMusic.
+ * Theme modes available in Mossic.
  *
- * TwedMusic soporta 3 temas, todos en escala de grises (los valores
- * exactos viven en Color.kt):
- * - LIGHT (Light): fondo gris claro, texto oscuro.
- * - DARK (Dark): fondo gris muy oscuro (#151515), texto claro.
- * - NIGHT (Night): fondo negro puro (#000000), ideal para pantallas
- *   AMOLED y uso nocturno.
+ * Mossic supports 3 themes, all in grayscale (the exact values live in
+ * Color.kt):
+ * - LIGHT (Light): light gray background, dark text.
+ * - DARK (Dark): very dark gray background (#151515), light text.
+ * - NIGHT (Night): pure black background (#000000), ideal for AMOLED
+ *   screens and nighttime use.
  *
- * El ciclo recorre los 3 temas en orden y vuelve al inicio:
- * - Sistema claro:  LIGHT -> DARK -> NIGHT -> LIGHT...
- * - Sistema oscuro: DARK -> NIGHT -> LIGHT -> DARK...
+ * The cycle goes through the 3 themes in order and returns to the start:
+ * - Light system:  LIGHT -> DARK -> NIGHT -> LIGHT...
+ * - Dark system:   DARK -> NIGHT -> LIGHT -> DARK...
  *
- * El ciclo se ancla al tema del sistema al arrancar para que el primer
- * cambio vaya en la dirección natural (si el sistema está claro, el
- * primer toque pasa a Dark; si está oscuro, el primer toque pasa a
- * Night).
+ * The cycle is anchored to the system theme at startup so that the first
+ * change goes in the natural direction (if the system is light, the first
+ * tap goes to Dark; if it is dark, the first tap goes to Night).
  *
- * IMPORTANTE: el nombre del valor ([name]) se guarda en DataStore. No
- * renombrar valores existentes sin migrar la preferencia guardada.
+ * IMPORTANT: the value name ([name]) is stored in DataStore. Do not
+ * rename existing values without migrating the stored preference.
  */
 enum class ThemeMode {
     LIGHT,
@@ -28,12 +27,12 @@ enum class ThemeMode {
     NIGHT;
 
     companion object {
-        /** Orden del ciclo anclado al tema del sistema. */
+        /** Cycle order anchored to the system theme. */
         fun cycleOrder(systemIsDark: Boolean): List<ThemeMode> =
             if (systemIsDark) listOf(DARK, NIGHT, LIGHT)
             else listOf(LIGHT, DARK, NIGHT)
 
-        /** Siguiente tema del ciclo para el tema actual. */
+        /** Next theme in the cycle for the current theme. */
         fun next(current: ThemeMode, systemIsDark: Boolean): ThemeMode {
             val order = cycleOrder(systemIsDark)
             val index = order.indexOf(current)
