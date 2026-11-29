@@ -43,7 +43,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size
 import github.boludohh.mossic.R
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import java.io.File
 
 private val CardCornerSize = 20.dp
@@ -54,8 +54,8 @@ private val PlaceholderIconSize = 100.dp
 private val DecoBorderWidth = 1.dp
 
 /**
- * Tarjeta de álbum (grid AlbumsScreen / Home).
- * Bordes Path+Stroke; sin badge "Nuevo".
+ * Album card (AlbumsScreen / Home grid).
+ * Path+Stroke borders; no "New" badge.
  */
 @Composable
 fun AlbumCard(
@@ -67,14 +67,14 @@ fun AlbumCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val metaColor = TwedTheme.colors.text.tertiary
-    val placeholderBg = TwedTheme.colors.e1
-    val placeholderIconColor = TwedTheme.colors.icon.deco.e1
-    val surfaceL1 = TwedTheme.colors.surface
-    val borderL1 = TwedTheme.colors.border.deco.surface
-    val borderL2 = TwedTheme.colors.border.deco.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val metaColor = MossicTheme.colors.text.tertiary
+    val placeholderBg = MossicTheme.colors.e1
+    val placeholderIconColor = MossicTheme.colors.icon.deco.e1
+    val surfaceL1 = MossicTheme.colors.surface
+    val borderL1 = MossicTheme.colors.border.deco.surface
+    val borderL2 = MossicTheme.colors.border.deco.e1
     val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
     val cardShape = RoundedCornerShape(CardCornerSize)

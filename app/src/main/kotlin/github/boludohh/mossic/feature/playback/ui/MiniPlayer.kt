@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.playback.ui
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -50,11 +50,11 @@ private val DismissDragThreshold = 80.dp
 private val ExpandDragThreshold = 80.dp
 
 /**
- * Mini player dentro del panel unificado.
+ * Mini player inside the unified panel.
  *
- * - Tap en carátula/textos o swipe **arriba** → [onExpand] (Now Playing).
- * - Swipe **abajo** → [onDismiss] (corta el stream).
- * - Botones prev / play-pause / next no abren Now Playing.
+ * - Tap on cover/texts or swipe **up** → [onExpand] (Now Playing).
+ * - Swipe **down** → [onDismiss] (stops the stream).
+ * - The prev / play-pause / next buttons do not open Now Playing.
  */
 @Composable
 fun MiniPlayer(
@@ -66,11 +66,11 @@ fun MiniPlayer(
     onExpand: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val progressColor = TwedTheme.colors.control.fill
-    val placeholderBg = TwedTheme.colors.e1
-    val placeholderIconColor = TwedTheme.colors.icon.deco.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val progressColor = MossicTheme.colors.control.fill
+    val placeholderBg = MossicTheme.colors.e1
+    val placeholderIconColor = MossicTheme.colors.icon.deco.e1
     val density = LocalDensity.current
     val thumbnailPx = with(density) { 52.dp.roundToPx() }
     val dismissThresholdPx = with(density) { DismissDragThreshold.toPx() }
@@ -117,7 +117,7 @@ fun MiniPlayer(
                 .padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Zona táctil de info → expand
+            // Info touch area → expand
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -218,7 +218,7 @@ private fun MiniPlayerIconButton(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val tint = TwedTheme.colors.icon.active.surface
+    val tint = MossicTheme.colors.icon.active.surface
     Box(
         modifier = Modifier
             .size(44.dp)

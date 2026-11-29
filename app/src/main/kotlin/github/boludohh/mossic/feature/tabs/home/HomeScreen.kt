@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import github.boludohh.mossic.R
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import github.boludohh.mossic.core.designsystem.theme.screenTitle
 import github.boludohh.mossic.core.model.Album
 import github.boludohh.mossic.core.model.Song
@@ -38,7 +38,7 @@ import github.boludohh.mossic.feature.tabs.home.components.HomeSectionHeader
 import github.boludohh.mossic.feature.tabs.home.components.StatsPanel
 import java.io.File
 
-/** Mismo padding inferior que AlbumsScreen (GridBottomPadding). */
+/** Same bottom padding as AlbumsScreen (GridBottomPadding). */
 private val HomeBottomPadding = 8.dp
 
 @Composable
@@ -47,9 +47,9 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val backgroundColor = TwedTheme.colors.bg
-    val screenTitleColor = TwedTheme.colors.text.primary
-    val titleColor = TwedTheme.colors.text.primary
+    val backgroundColor = MossicTheme.colors.bg
+    val screenTitleColor = MossicTheme.colors.text.primary
+    val titleColor = MossicTheme.colors.text.primary
 
     val formattedTime = formatPlayedTime(uiState.totalStats.totalPlayedMs)
     val playsLabel = stringResource(R.string.home_total_plays)
@@ -141,7 +141,7 @@ fun HomeScreen(
                     Text(
                         text = stringResource(R.string.home_no_stats),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TwedTheme.colors.text.secondary,
+                        color = MossicTheme.colors.text.secondary,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 32.dp)
@@ -168,7 +168,7 @@ private fun RecentlyPlayedSection(
                 artist = song.artist,
                 coverFile = song.path.takeIf { it.isNotBlank() }?.let { coverFileOf(it) },
                 onClick = { /* TODO: play */ },
-                onMoreClick = { /* TODO: menú */ }
+                onMoreClick = { /* TODO: menu */ }
             )
         }
     }
@@ -183,7 +183,7 @@ private fun ArtistsSection(
         HomeSectionHeader(
             title = stringResource(R.string.home_your_artists),
             showSeeAll = true,
-            onSeeAllClick = { /* TODO: Artistas */ }
+            onSeeAllClick = { /* TODO: Artists */ }
         )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -212,7 +212,7 @@ private fun AlbumsGridSection(
         HomeSectionHeader(
             title = stringResource(R.string.home_albums),
             showSeeAll = true,
-            onSeeAllClick = { /* TODO: Álbumes */ }
+            onSeeAllClick = { /* TODO: Albums */ }
         )
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -231,7 +231,7 @@ private fun AlbumsGridSection(
                             year = album.year,
                             trackCount = album.trackCount,
                             coverFile = album.coverPath?.let { coverFileOf(it) },
-                            onClick = { /* TODO: detalle álbum */ },
+                            onClick = { /* TODO: album detail */ },
                             modifier = Modifier.weight(1f)
                         )
                     }

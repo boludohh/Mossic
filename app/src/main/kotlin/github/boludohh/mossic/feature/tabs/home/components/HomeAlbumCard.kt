@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.home.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -30,13 +30,13 @@ import github.boludohh.mossic.R
 import java.io.File
 
 /**
- * Card de álbum para LazyRow horizontal en HomeScreen.
- * Idéntica estructura visual a HomeTrackCard pero con semántica de álbum.
+ * Album card for the horizontal LazyRow in HomeScreen.
+ * Identical visual structure to HomeTrackCard but with album semantics.
  *
- * @param title Nombre del álbum.
- * @param artist Nombre del artista.
- * @param coverFile Archivo de la carátula en disco, null si no tiene.
- * @param onClick Callback al tocar la card.
+ * @param title Album name.
+ * @param artist Artist name.
+ * @param coverFile Cover file on disk, null if it has none.
+ * @param onClick Callback when the card is tapped.
  */
 @Composable
 fun HomeAlbumCard(
@@ -46,10 +46,10 @@ fun HomeAlbumCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
-    val surfaceL2 = TwedTheme.colors.e1
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val placeholderIconColor = TwedTheme.colors.icon.deco.e1
+    val surfaceL2 = MossicTheme.colors.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val placeholderIconColor = MossicTheme.colors.icon.deco.e1
 
     Column(
         modifier = modifier
@@ -57,7 +57,7 @@ fun HomeAlbumCard(
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.Start
     ) {
-        // Carátula 108x108dp
+        // 108x108dp cover
         Box(
             modifier = Modifier
                 .size(108.dp)
@@ -73,7 +73,7 @@ fun HomeAlbumCard(
                 modifier = Modifier.size(26.dp)
             )
 
-            // Carátula real encima
+            // Real cover on top
             if (coverFile != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
@@ -91,7 +91,7 @@ fun HomeAlbumCard(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Título del álbum
+        // Album title
         Text(
             text = title,
             style = MaterialTheme.typography.bodySmall,
@@ -101,7 +101,7 @@ fun HomeAlbumCard(
             overflow = TextOverflow.Ellipsis
         )
 
-        // Artista
+        // Artist
         Text(
             text = artist,
             style = MaterialTheme.typography.labelSmall,

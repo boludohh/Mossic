@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.onboarding
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,14 +57,14 @@ import github.boludohh.mossic.core.designsystem.theme.ThemeToggleButton
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-/** Idiomas disponibles con su recurso de nombre localizado. */
+/** Available languages with their localized name resource. */
 private val languageEntries: List<Pair<String, Int>> = listOf(
     LocaleManager.LANGUAGE_ES to R.string.language_es,
     LocaleManager.LANGUAGE_EN to R.string.language_en,
     LocaleManager.LANGUAGE_AR to R.string.language_ar
 )
 
-/** Especificación de una tarjeta de permiso dentro del panel. */
+/** Specification of a permission card within the panel. */
 private class PermissionCardSpec(
     @param:DrawableRes val icon: Int,
     val title: String,
@@ -73,68 +73,67 @@ private class PermissionCardSpec(
     val onClick: () -> Unit
 )
 
-/** Separación entre tarjetas de un mismo panel. */
+/** Spacing between cards of the same panel. */
 private val panelCardSpacing = 3.dp
 
 /**
- * Distancia de scroll (en dp) sobre la cual los iconos superiores
- * (flecha y luna) se desvanecen completamente al subir el contenido.
+ * Scroll distance (in dp) over which the top icons (arrow and moon)
+ * fade out completely when scrolling content up.
  */
 private val iconFadeDistance = 80.dp
 
 /**
- * Altura (en dp) del gradiente de difuminado superior que evita que el
- * contenido se corte de golpe contra la barra de estado.
+ * Height (in dp) of the top fade gradient that prevents content from
+ * being cut off abruptly against the status bar.
  */
 private val topFadeHeight = 50.dp
 
 /**
- * Separación (en dp) entre la última tarjeta de idioma y el botón
- * "Finalizar", ahora integrado al final del scroll en lugar de flotar.
+ * Spacing (in dp) between the last language card and the "Finish"
+ * button, now integrated at the end of the scroll instead of floating.
  */
 private val finishButtonSpacing = 7.dp
 
 /**
- * Duración (en ms) de la animación de entrada del botón "Finalizar".
+ * Duration (in ms) of the "Finish" button entrance animation.
  */
 private const val finishButtonAnimDuration = 300
 
 /**
- * Pantalla de configuración inicial de la Splash.
+ * Initial setup screen of the Splash.
  *
- * - Tarjetas de permisos según nivel de API (ver [PermissionHandler]),
- *   agrupadas en un panel unido: la primera redondea arriba, la última
- *   redondea abajo y las intermedias van rectas, separadas 3dp.
- *   Cada tarjeta muestra un icono de estado: X roja (DENIED) o check
- *   verde (GRANTED) con transición suave (Crossfade).
- * - Aviso Android 13+ solo en API 33+, como tarjeta independiente.
- * - Arriba-izquierda: flecha de regreso a la bienvenida.
- * - Arriba-derecha: botón de cambio de tema. Ambos iconos comparten
- *   el mismo padding superior para quedar alineados en la misma
- *   línea horizontal y se desvanecen suavemente al subir el contenido.
- *   Solo responden a clicks cuando están completamente visibles
- *   (alpha = 1); mientras se desvanecen quedan deshabilitados.
- * - Gradiente de difuminado superior que evita que el contenido se
- *   corte de golpe al llegar a la barra de estado.
- * - Sección de idiomas debajo de los permisos, también en panel unido;
- *   cada tarjeta muestra el icono de globo terráqueo con los colores
- *   del tema activo. Al elegir uno se guarda y se recrea la Activity
- *   para aplicarlo.
- * - "Finalizar" aparece al final del scroll, 7dp debajo de la última
- *   tarjeta de idioma, solo cuando los permisos obligatorios están
- *   concedidos, con animación fade + slide vertical.
- * - La posición del scroll se preserva al cambiar de idioma (recreate)
- *   mediante rememberSaveable con ScrollState.Saver, evitando que el
- *   contenido suba al primer título tras el cambio.
- * - El fondo usa el color semántico del tema para que cambie al
- *   alternar entre claro y oscuro.
+ * - Permission cards according to API level (see [PermissionHandler]),
+ *   grouped in a joined panel: the first rounds top, the last rounds
+ *   bottom and the intermediate ones go straight, separated 3dp.
+ *   Each card shows a status icon: red X (DENIED) or green check
+ *   (GRANTED) with smooth transition (Crossfade).
+ * - Android 13+ notice only on API 33+, as an independent card.
+ * - Top-left: back arrow to welcome.
+ * - Top-right: theme change button. Both icons share the same top
+ *   padding to be aligned on the same horizontal line and fade
+ *   smoothly when scrolling content up. They only respond to clicks
+ *   when fully visible (alpha = 1); while fading they are disabled.
+ * - Top fade gradient that prevents content from being cut off
+ *   abruptly when reaching the status bar.
+ * - Language section below permissions, also in joined panel; each
+ *   card shows the globe icon with the colors of the active theme.
+ *   When choosing one it is saved and the Activity is recreated to
+ *   apply it.
+ * - "Finish" appears at the end of the scroll, 7dp below the last
+ *   language card, only when mandatory permissions are granted, with
+ *   fade + vertical slide animation.
+ * - Scroll position is preserved when changing language (recreate)
+ *   via rememberSaveable with ScrollState.Saver, preventing content
+ *   from jumping to the first title after the change.
+ * - The background uses the theme's semantic color so it changes
+ *   when switching between light and dark.
  *
- * Los títulos de sección y el icono del escudo usan inverseOnSurface
- * (text.primary del tema activo). Los subtítulos y cuerpos de las
- * tarjetas usan onSurfaceVariant. La cápsula "Finalizar" se adapta
- * automáticamente al tema mediante los slots semánticos del colorScheme
- * (surfaceVariant, scrim, inverseOnSurface), por lo que esta pantalla
- * no necesita recibir el tema activo como parámetro.
+ * Section titles and the shield icon use inverseOnSurface
+ * (text.primary of the active theme). Subtitles and card bodies use
+ * onSurfaceVariant. The "Finish" capsule automatically adapts to the
+ * theme via the colorScheme semantic slots (surfaceVariant, scrim,
+ * inverseOnSurface), so this screen does not need to receive the
+ * active theme as a parameter.
  */
 @Composable
 fun SetupScreen(
@@ -177,8 +176,8 @@ fun SetupScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { refresh++ }
 
-    // Panel de permisos: solo incluye las tarjetas que existen según el SDK.
-    // Cada tarjeta tiene un permissionState: GRANTED o DENIED.
+    // Permission panel: only includes the cards that exist according to the SDK.
+    // Each card has a permissionState: GRANTED or DENIED.
     val permissionCards = buildList {
         add(
             PermissionCardSpec(
@@ -236,8 +235,8 @@ fun SetupScreen(
 
     BackHandler(onBack = onBack)
 
-    // rememberSaveable con ScrollState.Saver preserva la posición del
-    // scroll a través del recreate() de la Activity al cambiar el idioma.
+    // rememberSaveable with ScrollState.Saver preserves the scroll position
+    // across the Activity recreate() when changing language.
     val scrollState = rememberSaveable(saver = ScrollState.Saver) {
         ScrollState(0)
     }
@@ -249,7 +248,7 @@ fun SetupScreen(
     }
     val iconsEnabled = iconAlpha >= 1f
 
-    val backgroundColor = TwedTheme.colors.bg
+    val backgroundColor = MossicTheme.colors.bg
     val topFadeBrush = remember(backgroundColor) {
         Brush.verticalGradient(
             colors = listOf(backgroundColor, Color.Transparent),
@@ -263,7 +262,7 @@ fun SetupScreen(
             .background(backgroundColor)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // Capa 1: contenido scrollable
+        // Layer 1: scrollable content
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -275,7 +274,7 @@ fun SetupScreen(
             Icon(
                 painter = painterResource(R.drawable.ic_security),
                 contentDescription = null,
-                tint = TwedTheme.colors.icon.active.bg,
+                tint = MossicTheme.colors.icon.active.bg,
                 modifier = Modifier.size(48.dp)
             )
 
@@ -284,7 +283,7 @@ fun SetupScreen(
             Text(
                 text = stringResource(R.string.permissions_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = TwedTheme.colors.text.primary,
+                color = MossicTheme.colors.text.primary,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Start
             )
@@ -294,7 +293,7 @@ fun SetupScreen(
             Text(
                 text = stringResource(R.string.permissions_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TwedTheme.colors.text.secondary,
+                color = MossicTheme.colors.text.secondary,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
             )
@@ -330,14 +329,14 @@ fun SetupScreen(
             Text(
                 text = stringResource(R.string.choose_language_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = TwedTheme.colors.text.primary,
+                color = MossicTheme.colors.text.primary,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Start
             )
 
             Spacer(Modifier.height(16.dp))
 
-            // Tarjetas de idioma con icono de globo terráqueo
+            // Language cards with globe icon
             languageEntries.forEachIndexed { index, (code, nameRes) ->
                 SetupCard(
                     icon = R.drawable.ic_language,
@@ -359,10 +358,10 @@ fun SetupScreen(
                 }
             }
 
-            // Botón "Finalizar" integrado al final del scroll, 7dp debajo
-            // de la última tarjeta de idioma. Aparece con animación fade
-            // + slide vertical cuando los permisos obligatorios están
-            // concedidos, evitando una aparición brusca.
+            // "Finish" button integrated at the end of the scroll, 7dp below
+            // the last language card. Appears with fade + vertical slide
+            // animation when mandatory permissions are granted, avoiding an
+            // abrupt appearance.
             AnimatedVisibility(
                 visible = requiredGranted,
                 enter = fadeIn(
@@ -385,7 +384,7 @@ fun SetupScreen(
             }
         }
 
-        // Capa 2: difuminado superior (encima del contenido, debajo de los iconos)
+        // Layer 2: top fade (above content, below icons)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -393,7 +392,7 @@ fun SetupScreen(
                 .background(topFadeBrush)
         )
 
-        // Capa 3: iconos fijos con fade dinámico, solo habilitados cuando alpha = 1
+        // Layer 3: fixed icons with dynamic fade, only enabled when alpha = 1
         IconButton(
             onClick = onBack,
             enabled = iconsEnabled,
@@ -405,7 +404,7 @@ fun SetupScreen(
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_back_ios),
                 contentDescription = stringResource(R.string.back_button),
-                tint = TwedTheme.colors.icon.inactive.bg
+                tint = MossicTheme.colors.icon.inactive.bg
             )
         }
 

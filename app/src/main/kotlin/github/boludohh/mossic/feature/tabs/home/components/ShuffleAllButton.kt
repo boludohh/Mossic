@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.home.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +24,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import github.boludohh.mossic.R
 /**
- * Botón grande "Reproducir todo aleatoriamente" con icono shuffle
- * circular y contador de canciones de la biblioteca.
+ * Large "Shuffle all" button with a circular shuffle icon and a library
+ * song counter.
  *
- * @param countText Texto formateado del conteo (ej. "1.248 canciones").
- * @param titleText Título del botón.
- * @param onClick Callback al tocar el botón.
+ * @param countText Formatted count text (e.g. "1,248 songs").
+ * @param titleText Button title.
+ * @param onClick Callback when the button is tapped.
  */
 @Composable
 fun ShuffleAllButton(
@@ -38,11 +38,11 @@ fun ShuffleAllButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
-    val surfaceL1 = TwedTheme.colors.surface
-    val surfaceL2 = TwedTheme.colors.e1
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val functionalIconColor = TwedTheme.colors.icon.active.surface
+    val surfaceL1 = MossicTheme.colors.surface
+    val surfaceL2 = MossicTheme.colors.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val functionalIconColor = MossicTheme.colors.icon.active.surface
 
     Row(
         modifier = modifier
@@ -54,7 +54,7 @@ fun ShuffleAllButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Icono shuffle circular
+        // Circular shuffle icon
         Box(
             modifier = Modifier
                 .size(36.dp)
@@ -70,7 +70,7 @@ fun ShuffleAllButton(
             )
         }
 
-        // Texto
+        // Text
         Column(
             verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {

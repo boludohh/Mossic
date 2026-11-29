@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.onboarding
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -40,43 +40,42 @@ import github.boludohh.mossic.feature.onboarding.components.TypewriterText
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 /**
- * Pantalla de carga de la Splash (aperturas siguientes).
+ * Loading screen of the splash (subsequent launches).
  *
- * Diseño:
- * - Fondo de iconos flotantes (mismo componente y colores que la
- *   pantalla de bienvenida) detrás de todo el contenido.
- * - Logo oficial de TwedMusic (ic_app_logo) de 160dp centrado
- *   horizontalmente y ubicado justo arriba del texto. Se renderiza
- *   SIN tint para preservar sus colores originales (fondo rojo
- *   #C1121F y símbolo blanco).
- * - Debajo del logo (separado por 10dp), texto con efecto máquina
- *   de escribir: línea 1 "TwedMusic" (displaySmall negrita) y
- *   línea 2 con el eslogan localizado (titleMedium itálica).
- * - El conjunto (logo + texto) se centra en la pantalla mediante
- *   Alignment.Center, quedando el logo arriba del centro y el texto
- *   debajo del centro, con el logo inmediatamente encima del texto.
- * - Tres puntos de carga centrados horizontalmente justo encima de
- *   la barra de navegación (sin dibujarse sobre ella), con la misma
- *   animación y colores de siempre (onBackground en todos los temas).
+ * Design:
+ * - Floating-icon background (same component and colors as the welcome
+ *   screen) behind all content.
+ * - Official app logo (ic_app_logo), 160dp, horizontally centered and
+ *   placed right above the text. Rendered WITHOUT tint to preserve its
+ *   original colors (red background #C1121F and white symbol).
+ * - Below the logo (10dp apart), typewriter-effect text: line 1 is the
+ *   app name (bold displaySmall) and line 2 is the localized tagline
+ *   (italic titleMedium).
+ * - The group (logo + text) is centered on the screen via
+ *   Alignment.Center, leaving the logo above the center and the text
+ *   below it, with the logo immediately on top of the text.
+ * - Three loading dots horizontally centered right above the navigation
+ *   bar (without drawing over it), with the usual animation and colors
+ *   (onBackground in all themes).
  *
- * Transición:
- * - Lógica de doble condición: se llama a [onReady] únicamente cuando
- *   el escaneo de MediaStore terminó Y el texto terminó de escribirse.
- *   - Si la librería termina antes que el texto: espera al texto.
- *   - Si el texto termina antes que la librería: espera a la librería.
- * - OnboardingActivity decide después si transiciona a MainActivity
- *   (flag temporal ENABLE_MAIN_ACTIVITY_TRANSITION).
+ * Transition:
+ * - Double-condition logic: [onReady] is called only when the MediaStore
+ *   scan has finished AND the text has finished typing.
+ *   - If the library finishes before the text: wait for the text.
+ *   - If the text finishes before the library: wait for the library.
+ * - OnboardingActivity then decides whether to transition to MainActivity
+ *   (temporary flag ENABLE_MAIN_ACTIVITY_TRANSITION).
  */
 @Composable
 fun LoadingScreen(
     onReady: () -> Unit,
     viewModel: LoadingViewModel = viewModel()
 ) {
-    // El escaneo de la biblioteca corre en LoadingViewModel.
+    // The library scan runs in LoadingViewModel.
     val libraryLoaded by viewModel.libraryLoaded.collectAsState()
     var textFinished by remember { mutableStateOf(false) }
 
-    // Solo transiciona cuando ambas condiciones se cumplen.
+    // Only transition when both conditions are met.
     LaunchedEffect(libraryLoaded, textFinished) {
         if (libraryLoaded && textFinished) {
             onReady()
@@ -86,14 +85,14 @@ fun LoadingScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(TwedTheme.colors.bg)
+            .background(MossicTheme.colors.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // z-order 1: iconos flotantes distribuidos por toda la pantalla
+        // z-order 1: floating icons distributed across the whole screen
         FloatingIconsBackground()
 
-        // z-order 2: logo + texto tipeado, centrados como conjunto
-        // (logo justo arriba del texto, separado por 10dp)
+        // z-order 2: logo + typed text, centered as a group
+        // (logo right above the text, 10dp apart)
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -101,8 +100,8 @@ fun LoadingScreen(
             Icon(
                 painter = painterResource(R.drawable.ic_app_logo),
                 contentDescription = null,
-                // Sin tint: se preservan los colores originales del
-                // logo (fondo rojo #C1121F y símbolo blanco).
+                // No tint: the logo's original colors are preserved
+                // (red background #C1121F and white symbol).
                 tint = Color.Unspecified,
                 modifier = Modifier.size(160.dp)
             )
@@ -116,16 +115,16 @@ fun LoadingScreen(
                     .copy(fontWeight = FontWeight.Bold),
                 line2Style = MaterialTheme.typography.titleMedium
                     .copy(fontStyle = FontStyle.Italic),
-                line1Color = TwedTheme.colors.text.primary,
-                line2Color = TwedTheme.colors.text.secondary,
+                line1Color = MossicTheme.colors.text.primary,
+                line2Color = MossicTheme.colors.text.secondary,
                 line1CursorHeight = 32.dp,
                 line2CursorHeight = 20.dp,
                 onFinished = { textFinished = true }
             )
         }
 
-        // z-order 3: puntos de carga abajo, centrados y justo encima
-        // de la barra de navegación (safeDrawing ya excluye esa área).
+        // z-order 3: loading dots at the bottom, centered and right above
+        // the navigation bar (safeDrawing already excludes that area).
         LoadingDots(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -135,9 +134,9 @@ fun LoadingScreen(
 }
 
 /**
- * Tres puntos con barrido luminoso en bucle, dependiente del tema.
- * El color se mantiene idéntico en los 3 temas (onBackground), tal
- * como estaba definido originalmente.
+ * Three dots with a looping light sweep, theme-dependent.
+ * The same color slot (onBackground) is used in all 3 themes,
+ * as originally defined.
  */
 @Composable
 private fun LoadingDots(modifier: Modifier = Modifier) {
@@ -154,7 +153,7 @@ private fun LoadingDots(modifier: Modifier = Modifier) {
     }
 
     val activeIndex = phase.value.toInt().coerceIn(0, 2)
-    val baseColor = TwedTheme.colors.text.primary
+    val baseColor = MossicTheme.colors.text.primary
 
     Row(
         modifier = modifier,

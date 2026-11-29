@@ -41,11 +41,11 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size
 import github.boludohh.mossic.R
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import java.io.File
 
 private val CoverCorner = 8.dp
-/** Mismo grosor que BottomPanelTopBorder en MainScreen. */
+/** Same thickness as BottomPanelTopBorder in MainScreen. */
 private val DecoBorderWidth = 1.dp
 
 @Composable
@@ -57,11 +57,11 @@ fun HomeRecentTrackRow(
     onMoreClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val placeholderBg = TwedTheme.colors.e1
-    val placeholderIcon = TwedTheme.colors.icon.deco.e1
-    val borderColor = TwedTheme.colors.border.deco.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val placeholderBg = MossicTheme.colors.e1
+    val placeholderIcon = MossicTheme.colors.icon.deco.e1
+    val borderColor = MossicTheme.colors.border.deco.e1
     val density = LocalDensity.current
     val thumbPx = with(density) { 48.dp.roundToPx() }
     val rowInteraction = remember { MutableInteractionSource() }

@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.albums
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,47 +38,46 @@ import github.boludohh.mossic.core.designsystem.theme.screenTitle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
 /**
- * Padding inferior del grid de álbumes. Garantiza que al hacer scroll
- * al final, la última fila de cards tenga al menos esta separación
- * respecto a la barra de navegación inferior, evitando que las cards
- * queden dibujadas al filo del panel.
+ * Bottom padding of the album grid. Guarantees that when scrolling to
+ * the end, the last row of cards has at least this separation from the
+ * bottom navigation bar, preventing the cards from being drawn right
+ * at the edge of the panel.
  */
 private val GridBottomPadding = 8.dp
 
 /**
- * Pantalla de álbumes de TwedMusic.
+ * Albums screen of Mossic.
  *
- * Gestiona internamente la navegación entre dos estados:
- * - **Lista de álbumes** (default): grid de 2 columnas con todas las
- *   tarjetas.
- * - **Detalle de álbum**: pantalla completa con hero + lista de pistas.
+ * Internally manages navigation between two states:
+ * - **Album list** (default): 2-column grid with all the cards.
+ * - **Album detail**: full screen with hero + track list.
  *
- * La transición entre ambos estados usa `AnimatedContent` con fade
- * de 300ms, igual que la transición entre pestañas de MainScreen.
+ * The transition between both states uses `AnimatedContent` with a
+ * 300ms fade, same as the transition between tabs of MainScreen.
  *
- * ## Flujo de navegación
- * 1. Usuario toca un AlbumCard → `selectedAlbum` se establece.
- * 2. AnimatedContent muestra AlbumDetailScreen con fade in.
- * 3. Usuario toca "Volver" → `selectedAlbum` vuelve a null.
- * 4. AnimatedContent muestra la lista con fade in.
+ * ## Navigation flow
+ * 1. User taps an AlbumCard → `selectedAlbum` is set.
+ * 2. AnimatedContent shows AlbumDetailScreen with fade in.
+ * 3. User taps "Back" → `selectedAlbum` returns to null.
+ * 4. AnimatedContent shows the list with fade in.
  *
- * El estado de scroll de la lista se preserva gracias a que el
- * `LazyVerticalGrid` se mantiene vivo en memoria (no se destruye
- * al navegar al detalle, solo se oculta bajo AnimatedContent).
+ * The scroll state of the list is preserved because the
+ * `LazyVerticalGrid` stays alive in memory (it is not destroyed when
+ * navigating to the detail, only hidden under AnimatedContent).
  *
- * @param modifier Modificador de Compose opcional.
- * @param viewModel ViewModel de la pestaña (lista agrupada y álbum seleccionado).
+ * @param modifier Optional Compose modifier.
+ * @param viewModel ViewModel of the tab (grouped list and selected album).
  */
 @Composable
 fun AlbumsScreen(
     modifier: Modifier = Modifier,
     viewModel: AlbumsViewModel = viewModel()
 ) {
-    // La lista ya viene agrupada y ordenada por el ViewModel.
+    // The list already comes grouped and sorted by the ViewModel.
     val albums by viewModel.albums.collectAsState()
 
-    // Estado de navegación interna: null = lista, Album = detalle.
-    // Vive en el ViewModel, por lo que sobrevive a una rotación.
+    // Internal navigation state: null = list, Album = detail.
+    // Lives in the ViewModel, so it survives a rotation.
     val selectedAlbum by viewModel.selectedAlbum.collectAsState()
 
     AnimatedContent(
@@ -106,7 +105,7 @@ fun AlbumsScreen(
 }
 
 /**
- * Contenido de la lista de álbumes: header + grid de 2 columnas.
+ * Content of the album list: header + 2-column grid.
  */
 @Composable
 private fun AlbumsListContent(
@@ -114,9 +113,9 @@ private fun AlbumsListContent(
     coverFileOf: (String) -> File?,
     onAlbumClick: (Album) -> Unit
 ) {
-    val screenTitleColor = TwedTheme.colors.text.primary
-    val tracksCountTextColor = TwedTheme.colors.text.secondary
-    val backgroundColor = TwedTheme.colors.bg
+    val screenTitleColor = MossicTheme.colors.text.primary
+    val tracksCountTextColor = MossicTheme.colors.text.secondary
+    val backgroundColor = MossicTheme.colors.bg
     val gridState = rememberLazyGridState()
     Column(
         modifier = Modifier
@@ -179,4 +178,3 @@ private fun AlbumsListContent(
         }
     }
 }
-

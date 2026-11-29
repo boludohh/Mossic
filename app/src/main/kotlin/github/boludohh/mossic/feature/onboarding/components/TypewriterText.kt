@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.onboarding.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -29,23 +29,23 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /**
- * Texto con efecto máquina de escribir en dos líneas y cursor
- * parpadeante mientras se escribe.
+ * Two-line text with a typewriter effect and a blinking cursor while
+ * typing.
  *
- * Comportamiento:
- * - Escribe [line1] y luego [line2] carácter a carácter, con un
- *   retraso configurable ([charDelayMillis], 70ms por defecto).
- * - El cursor parpadea (450ms por fase) junto a la línea que se
- *   está escribiendo y desaparece al terminar ambas líneas.
- * - Al completar el texto invoca [onFinished] una sola vez,
- *   permitiendo al padre encadenar acciones (mostrar botones,
- *   transicionar de pantalla, etc.).
+ * Behavior:
+ * - Types [line1] and then [line2] character by character, with a
+ *   configurable delay ([charDelayMillis], 70ms by default).
+ * - The cursor blinks (450ms per phase) next to the line being typed
+ *   and disappears once both lines are finished.
+ * - When the text completes it invokes [onFinished] exactly once,
+ *   allowing the parent to chain actions (show buttons, transition
+ *   screens, etc.).
  *
- * Los estilos y colores por defecto coinciden con la pantalla de
- * bienvenida (línea 1: headlineMedium itálica onSurfaceVariant con
- * cursor de 28dp; línea 2: displaySmall negrita onSurface con cursor
- * de 32dp), pero pueden sobrescribirse mediante parámetros para
- * reutilizar el componente en otras pantallas (ej. pantalla de carga).
+ * The default styles and colors match the welcome screen (line 1:
+ * italic headlineMedium in onSurfaceVariant with a 28dp cursor;
+ * line 2: bold displaySmall in onSurface with a 32dp cursor), but
+ * they can be overridden through parameters to reuse the component
+ * on other screens (e.g. the loading screen).
  */
 @Composable
 fun TypewriterText(
@@ -65,8 +65,8 @@ fun TypewriterText(
         ?: MaterialTheme.typography.headlineMedium.copy(fontStyle = FontStyle.Italic)
     val resolvedLine2Style = line2Style
         ?: MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold)
-    val resolvedLine1Color = line1Color ?: TwedTheme.colors.text.secondary
-    val resolvedLine2Color = line2Color ?: TwedTheme.colors.text.primary
+    val resolvedLine1Color = line1Color ?: MossicTheme.colors.text.secondary
+    val resolvedLine2Color = line2Color ?: MossicTheme.colors.text.primary
 
     val totalChars = line1.length + line2.length
 
@@ -96,7 +96,7 @@ fun TypewriterText(
         }
     }
 
-    // Notifica al padre una única vez cuando el tipeo termina.
+    // Notify the parent exactly once when typing finishes.
     LaunchedEffect(done) {
         if (done) onFinished?.invoke()
     }
@@ -128,7 +128,7 @@ fun TypewriterText(
     }
 }
 
-/** Cursor parpadeante del efecto máquina de escribir. */
+/** Blinking cursor of the typewriter effect. */
 @Composable
 private fun TypingCursor(alpha: Float, height: Dp) {
     Box(
@@ -136,6 +136,6 @@ private fun TypingCursor(alpha: Float, height: Dp) {
             .padding(start = 4.dp)
             .size(width = 3.dp, height = height)
             .alpha(alpha)
-            .background(TwedTheme.colors.text.primary)
+            .background(MossicTheme.colors.text.primary)
     )
 }

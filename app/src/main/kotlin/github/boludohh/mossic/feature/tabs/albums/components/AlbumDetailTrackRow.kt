@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.albums.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,66 +34,66 @@ import androidx.compose.ui.unit.sp
 import github.boludohh.mossic.R
 import github.boludohh.mossic.core.model.Song
 /**
- * Borde izquierdo del número de pista respecto al borde de la fila.
- * Equivalente al CoverLeftEdge de TrackRow (24dp) para mantener
- * coherencia visual entre ambas filas.
+ * Left edge of the track number relative to the row edge.
+ * Equivalent to TrackRow's CoverLeftEdge (24dp) to keep visual
+ * consistency between both rows.
  */
 private val IndexLeftEdge = 24.dp
 
-/** Ancho del área reservada al número de pista (equivalente al ancho de la carátula). */
+/** Width of the area reserved for the track number (equivalent to the cover width). */
 private val IndexWidth = 52.dp
 
 /**
- * Borde derecho del glifo more vert respecto al borde derecho de la
- * fila: 15dp de padding end del Row + 10dp de centrado del glifo de
- * 24dp dentro de su área de toque de 44dp (15 + 10 = 25dp).
+ * Right edge of the more vert glyph relative to the right edge of the
+ * row: 15dp of end padding of the Row + 10dp of centering of the 24dp
+ * glyph inside its 44dp touch area (15 + 10 = 25dp).
  */
 private val MoreGlyphRightEdgeFromEnd = 25.dp
 
-/** Grosor del trazo del recuadro indicador de pista actual. */
+/** Stroke thickness of the current-track indicator box. */
 private val CurrentTrackBorderStroke = 2.dp
 
 /**
- * Separación óptica entre el borde interno del trazo del recuadro y
- * el número de pista (lado izquierdo) o el glifo more vert (lado derecho).
+ * Optical gap between the inner edge of the box stroke and the track
+ * number (left side) or the more vert glyph (right side).
  */
 private val CurrentTrackBorderGap = 4.dp
 
-/** Radio exterior de las esquinas del recuadro indicador. */
+/** Outer corner radius of the indicator box. */
 private val CurrentTrackBorderCorner = 12.dp
 
 /**
- * Fila de pista para el detalle de álbum.
+ * Track row for the album detail.
  *
- * Mantiene exactamente la misma geometría y separaciones que
- * [github.boludohh.mossic.core.designsystem.components.TrackRow] pero
- * reemplaza la carátula por un número de pista centrado en el
- * espacio de 52dp. NO muestra el icono placeholder: solo el número.
+ * Keeps exactly the same geometry and spacing as
+ * [github.boludohh.mossic.core.designsystem.components.TrackRow] but
+ * replaces the cover with a track number centered in the 52dp space.
+ * Does NOT show the placeholder icon: only the number.
  *
- * ## Composición visual
- * - **Número de pista** (izquierda, 52dp de ancho, 64dp de alto):
- *   número 13sp bold, centrado vertical y horizontalmente, color
- *   [TwedTheme.colors.text.secondary]. Reemplaza el espacio de la carátula.
- * - **Textos** (centro): título (16sp) a 10dp del tope, artista
- *   (13sp) 4dp debajo. Recorte con ellipsis si exceden el límite.
- * - **Duración** (derecha, 13sp): duración real en formato mm:ss
- *   (o h:mm:ss), centrada verticalmente.
- * - **Icono more vert** (extremo derecho): glifo 24dp dentro de
- *   área de toque 44×64dp, a 15dp del borde derecho.
+ * ## Visual composition
+ * - **Track number** (left, 52dp wide, 64dp tall): 13sp bold number,
+ *   centered vertically and horizontally, color
+ *   [MossicTheme.colors.text.secondary]. Replaces the cover space.
+ * - **Texts** (center): title (16sp) 10dp from the top, artist (13sp)
+ *   4dp below. Ellipsis clipping if they exceed the limit.
+ * - **Duration** (right, 13sp): real duration in mm:ss format (or
+ *   h:mm:ss), vertically centered.
+ * - **More vert icon** (far right): 24dp glyph inside a 44×64dp touch
+ *   area, 15dp from the right edge.
  *
- * ## Indicador de pista actual
- * Idéntico a TrackRow: recuadro bordeado con `TwedTheme.colors.border.active`,
- * trazo 2dp, esquinas 12dp, gap 4dp.
+ * ## Current track indicator
+ * Identical to TrackRow: bordered box with `MossicTheme.colors.border.active`,
+ * 2dp stroke, 12dp corners, 4dp gap.
  *
- * ## Sin ripple
- * `indication = null` en toda la fila y en more vert.
+ * ## No ripple
+ * `indication = null` on the whole row and on more vert.
  *
- * @param song Canción a renderizar.
- * @param trackIndex Número de pista (1-based) para mostrar a la izquierda.
- * @param isCurrentTrack true si es la pista actualmente en reproducción.
- * @param onClick Callback al tocar cualquier parte de la fila.
- * @param onMoreClick Callback al tocar el icono more vert.
- * @param modifier Modificador externo.
+ * @param song Song to render.
+ * @param trackIndex Track number (1-based) to show on the left.
+ * @param isCurrentTrack true if this is the currently playing track.
+ * @param onClick Callback when tapping any part of the row.
+ * @param onMoreClick Callback when tapping the more vert icon.
+ * @param modifier External modifier.
  */
 @Composable
 fun AlbumDetailTrackRow(
@@ -104,11 +104,11 @@ fun AlbumDetailTrackRow(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val metaColor = TwedTheme.colors.text.tertiary
-    val currentTrackBorderColor = TwedTheme.colors.border.active.surface
-    val backgroundColor = TwedTheme.colors.bg
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val metaColor = MossicTheme.colors.text.tertiary
+    val currentTrackBorderColor = MossicTheme.colors.border.active.surface
+    val backgroundColor = MossicTheme.colors.bg
 
     val rowInteractionSource = remember { MutableInteractionSource() }
 
@@ -150,7 +150,7 @@ fun AlbumDetailTrackRow(
             )
             .padding(end = 15.dp)
     ) {
-        // Número de pista (reemplaza la carátula)
+        // Track number (replaces the cover)
         Box(
             modifier = Modifier
                 .padding(start = 24.dp)
@@ -169,7 +169,7 @@ fun AlbumDetailTrackRow(
             )
         }
 
-        // Bloque de textos (idéntico a TrackRow)
+        // Text block (identical to TrackRow)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -200,7 +200,7 @@ fun AlbumDetailTrackRow(
             )
         }
 
-        // Duración
+        // Duration
         Text(
             text = formatTrackDuration(song.duration),
             style = MaterialTheme.typography.bodyMedium.copy(
@@ -231,7 +231,7 @@ fun AlbumDetailTrackRow(
             Icon(
                 painter = painterResource(id = R.drawable.ic_more_vert),
                 contentDescription = stringResource(R.string.cd_more_options),
-                tint = TwedTheme.colors.icon.inactive.bg,
+                tint = MossicTheme.colors.icon.inactive.bg,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -239,7 +239,7 @@ fun AlbumDetailTrackRow(
 }
 
 /**
- * Formatea duración en mm:ss (o h:mm:ss si >= 1 hora).
+ * Formats a duration as mm:ss (or h:mm:ss if >= 1 hour).
  */
 private fun formatTrackDuration(durationMs: Long): String {
     val totalSeconds = (durationMs / 1000).coerceAtLeast(0L)

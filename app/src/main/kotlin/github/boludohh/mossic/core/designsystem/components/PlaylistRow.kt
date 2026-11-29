@@ -1,6 +1,6 @@
 package github.boludohh.mossic.core.designsystem.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,36 +25,37 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import github.boludohh.mossic.R
 import github.boludohh.mossic.core.model.Playlist
-/** Altura de cada fila de playlist en dp. */
+
+/** Height of each playlist row in dp. */
 private val PlaylistRowHeight = 64.dp
 
-/** Tamaño del icono de playlist en dp. */
+/** Size of the playlist icon in dp. */
 private val PlaylistIconSize = 40.dp
 
 /**
- * Fila de una playlist individual (cascarón).
+ * Individual playlist row (shell).
  *
- * Muestra el nombre de la playlist y su contador de canciones. La
- * geometría es idéntica a TrackRow (64dp de alto, paddings
- * consistentes) para mantener coherencia visual entre pestañas.
+ * Displays the playlist name and its song count. The geometry is
+ * identical to TrackRow (64dp tall, consistent paddings) to maintain
+ * visual coherence across tabs.
  *
- * **Visibilidad internal**: permite reutilización desde SearchScreen
- * para mostrar resultados de búsqueda de playlists sin duplicar código.
+ * **Internal visibility**: allows reuse from SearchScreen to display
+ * playlist search results without duplicating code.
  *
- * ## Próximamente (fase de UI pulida)
- * - Icono personalizado (mosaico de carátulas de las primeras
- *   canciones, o icono temático).
- * - Botón de acción more_vert para editar/eliminar.
- * - Navegación a la pantalla de detalle de la playlist.
+ * ## Coming soon (polished UI phase)
+ * - Custom icon (mosaic of cover arts from the first songs, or
+ *   thematic icon).
+ * - more_vert action button to edit/delete.
+ * - Navigation to the playlist detail screen.
  */
 @Composable
 internal fun PlaylistRow(
     playlist: Playlist,
     modifier: Modifier = Modifier
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val placeholderBg = TwedTheme.colors.surface
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val placeholderBg = MossicTheme.colors.surface
 
     Row(
         modifier = modifier
@@ -63,8 +64,8 @@ internal fun PlaylistRow(
             .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Placeholder del icono de playlist (cascarón; en fase de UI
-        // será un mosaico de carátulas o un icono temático)
+        // Playlist icon placeholder (shell; in the polished UI phase
+        // it will be a cover mosaic or a thematic icon)
         Box(
             modifier = Modifier
                 .size(PlaylistIconSize)
@@ -74,7 +75,7 @@ internal fun PlaylistRow(
             Icon(
                 painter = painterResource(id = R.drawable.ic_playlist_play),
                 contentDescription = null,
-                tint = TwedTheme.colors.icon.deco.surface,
+                tint = MossicTheme.colors.icon.deco.surface,
                 modifier = Modifier.size(24.dp)
             )
         }

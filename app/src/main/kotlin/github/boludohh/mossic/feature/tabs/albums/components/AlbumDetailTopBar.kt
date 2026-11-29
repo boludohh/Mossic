@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.albums.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,30 +20,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import github.boludohh.mossic.R
 /**
- * Barra superior de la pantalla de detalle de álbum.
+ * Top bar of the album detail screen.
  *
- * ## Composición
- * - Botón "Volver" a la izquierda con icono `ic_arrow_back` (42×42dp,
- *   ícono 22dp). Usa `TwedTheme.colors.icon.deco` para máximo contraste
- *   funcional.
- * - Breadcrumb "ÁLBUM" centrado horizontalmente (12sp, uppercase,
- *   weight 800, letter-spacing 0.16em). Usa `TwedTheme.colors.text.secondary`.
- * - Espacio derecho simétrico al botón (42dp) para centrar el texto.
+ * ## Composition
+ * - "Back" button on the left with the `ic_arrow_back_ios` icon
+ *   (42×42dp, 22dp icon). Uses `MossicTheme.colors.icon.active` for
+ *   maximum functional contrast.
+ * - "ALBUM" breadcrumb horizontally centered (12sp, uppercase,
+ *   weight 800, letter-spacing 0.16sp). Uses
+ *   `MossicTheme.colors.text.secondary`.
+ * - Symmetric right space matching the button (42dp) to center the text.
  *
- * ## Sin fondo ni ripple
- * El botón es plano (solo icono sobre fondo transparente). Feedback
- * de opacidad al presionar vía `IconButton` estándar.
+ * ## No background or ripple
+ * The button is flat (icon only over a transparent background). Opacity
+ * feedback when pressed via the standard `IconButton`.
  *
- * @param onBack Callback invocado al tocar el botón de volver.
- * @param modifier Modificador externo.
+ * @param onBack Callback invoked when the back button is tapped.
+ * @param modifier External modifier.
  */
 @Composable
 fun AlbumDetailTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val iconColor = TwedTheme.colors.icon.active.bg
-    val breadcrumbColor = TwedTheme.colors.text.secondary
+    val iconColor = MossicTheme.colors.icon.active.bg
+    val breadcrumbColor = MossicTheme.colors.text.secondary
 
     Row(
         modifier = modifier
@@ -52,7 +53,7 @@ fun AlbumDetailTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Botón volver (izquierda)
+        // Back button (left)
         IconButton(
             onClick = onBack,
             modifier = Modifier.size(42.dp)
@@ -65,7 +66,7 @@ fun AlbumDetailTopBar(
             )
         }
 
-        // Breadcrumb centrado
+        // Centered breadcrumb
         Text(
             text = stringResource(R.string.album_detail_breadcrumb),
             style = MaterialTheme.typography.labelMedium.copy(
@@ -76,7 +77,7 @@ fun AlbumDetailTopBar(
             color = breadcrumbColor
         )
 
-        // Espacio derecho simétrico (para centrar el breadcrumb)
+        // Symmetric right space (to center the breadcrumb)
         androidx.compose.foundation.layout.Spacer(
             modifier = Modifier.size(42.dp)
         )

@@ -41,7 +41,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size
 import github.boludohh.mossic.R
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import java.io.File
 
 private val HeroCoverSize = 116.dp
@@ -51,9 +51,9 @@ private val HeroCardPadding = 14.dp
 private val DecoBorderWidth = 1.dp
 
 /**
- * Card hero del detalle de álbum.
- * Portada + título/artista + chips (año, pistas, duración).
- * Bordes Path+Stroke; sin badge "Nuevo".
+ * Hero card of the album detail.
+ * Cover + title/artist + chips (year, tracks, duration).
+ * Path+Stroke borders; no "New" badge.
  */
 @Composable
 fun AlbumHeroCard(
@@ -65,13 +65,13 @@ fun AlbumHeroCard(
     coverFile: File?,
     modifier: Modifier = Modifier
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val surfaceL1 = TwedTheme.colors.surface
-    val surfaceL2 = TwedTheme.colors.e1
-    val borderL1 = TwedTheme.colors.border.deco.surface
-    val borderL2 = TwedTheme.colors.border.deco.e1
-    val placeholderIconColor = TwedTheme.colors.icon.deco.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val surfaceL1 = MossicTheme.colors.surface
+    val surfaceL2 = MossicTheme.colors.e1
+    val borderL1 = MossicTheme.colors.border.deco.surface
+    val borderL2 = MossicTheme.colors.border.deco.e1
+    val placeholderIconColor = MossicTheme.colors.icon.deco.e1
     val density = LocalDensity.current
     val cardShape = RoundedCornerShape(HeroCardCorner)
     val coverShape = RoundedCornerShape(HeroCoverCorner)
@@ -166,9 +166,9 @@ fun AlbumHeroCard(
 
 @Composable
 private fun SpecChip(text: String) {
-    val surfaceL2 = TwedTheme.colors.e1
-    val borderL2 = TwedTheme.colors.border.deco.e1
-    val textColor = TwedTheme.colors.text.secondary
+    val surfaceL2 = MossicTheme.colors.e1
+    val borderL2 = MossicTheme.colors.border.deco.e1
+    val textColor = MossicTheme.colors.text.secondary
 
     Box(
         modifier = Modifier

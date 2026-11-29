@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.home.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -26,8 +26,8 @@ fun HomeSectionHeader(
     showSeeAll: Boolean = true,
     onSeeAllClick: (() -> Unit)? = null
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
 
     Row(
         modifier = modifier.fillMaxWidth(),

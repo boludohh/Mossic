@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.home.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,15 +31,16 @@ import github.boludohh.mossic.R
 import java.io.File
 
 /**
- * Card "Seguir escuchando" — muestra la última canción reproducida
- * con carátula, título, artista, contexto y un chevron a la derecha
- * que indica que se puede navegar al contexto.
+ * "Keep listening" card — shows the last played song with cover, title,
+ * artist, context and a chevron on the right indicating that the
+ * context can be navigated to.
  *
- * @param title Título de la canción.
- * @param artist Nombre del artista.
- * @param context Texto de contexto (ej. "Reproduciendo desde Álbum").
- * @param coverFile Archivo de la carátula en disco, null si no tiene.
- * @param onCardClick Callback al tocar la card (navegar al contexto).
+ * @param title Song title.
+ * @param artist Artist name.
+ * @param context Context text (e.g. "Playing from Album").
+ * @param coverFile Cover file on disk, null if it has none.
+ * @param onCardClick Callback when the card is tapped (navigate to the
+ *        context).
  */
 @Composable
 fun ResumeCard(
@@ -50,12 +51,12 @@ fun ResumeCard(
     modifier: Modifier = Modifier,
     onCardClick: () -> Unit = {}
 ) {
-    val surfaceL1 = TwedTheme.colors.surface
-    val surfaceL2 = TwedTheme.colors.e1
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val placeholderIconColor = TwedTheme.colors.icon.deco.e1
-    val chevronColor = TwedTheme.colors.icon.inactive.surface
+    val surfaceL1 = MossicTheme.colors.surface
+    val surfaceL2 = MossicTheme.colors.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val placeholderIconColor = MossicTheme.colors.icon.deco.e1
+    val chevronColor = MossicTheme.colors.icon.inactive.surface
 
     Row(
         modifier = modifier
@@ -67,7 +68,7 @@ fun ResumeCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Carátula 54x54dp
+        // 54x54dp cover
         Box(
             modifier = Modifier
                 .size(54.dp)
@@ -83,7 +84,7 @@ fun ResumeCard(
                 modifier = Modifier.size(22.dp)
             )
 
-            // Carátula real encima
+            // Real cover on top
             if (coverFile != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
@@ -128,7 +129,7 @@ fun ResumeCard(
             )
         }
 
-        // Chevron indicador de navegación
+        // Navigation indicator chevron
         Icon(
             painter = painterResource(id = R.drawable.ic_chevron_right),
             contentDescription = null,

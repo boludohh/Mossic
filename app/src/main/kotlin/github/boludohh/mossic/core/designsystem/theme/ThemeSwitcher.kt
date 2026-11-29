@@ -47,26 +47,25 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Duración (ms) de la animación de cambio de tema: círculo + icono. */
+/** Duration (ms) of the theme change animation: circle + icon. */
 private const val ThemeSwitchDurationMillis = 500
 
 /**
- * Permite a cualquier componente solicitar un cambio de tema
- * indicando el punto de origen (coordenadas de ventana) desde
- * el que se expandirá la animación circular.
+ * Allows any component to request a theme change indicating the origin
+ * point (window coordinates) from which the circular animation will expand.
  */
 val LocalThemeSwitch = compositionLocalOf<(Offset) -> Unit> { {} }
 
 /**
- * Estado del cambio de tema expuesto a los componentes hijos.
- * - [isAnimating]: true mientras la animación de cambio está en curso
- *   (los toques en el botón de tema se ignoran durante este tiempo).
- * - [displayedTheme]: el tema que se está mostrando visualmente (puede
- *   ser el tema destino durante la animación, antes de confirmarse).
- * - [progress]: avance LINEAL en el tiempo de la animación, de 0 a 1.
- *   Es un [State] para que los componentes lo lean en la fase de dibujo
- *   (dentro de `graphicsLayer`) sin recomponer en cada frame. Cuando no
- *   hay animación vale 0.
+ * Theme change state exposed to child components.
+ * - [isAnimating]: true while the change animation is in progress
+ *   (taps on the theme button are ignored during this time).
+ * - [displayedTheme]: the theme being visually displayed (may be the
+ *   target theme during the animation, before being confirmed).
+ * - [progress]: LINEAR time progress of the animation, from 0 to 1.
+ *   It is a [State] so that components can read it in the draw phase
+ *   (inside `graphicsLayer`) without recomposing on every frame. When
+ *   there is no animation it is 0.
  */
 data class ThemeSwitchState(
     val isAnimating: Boolean,
@@ -84,7 +83,7 @@ val LocalThemeSwitchState = compositionLocalOf {
     )
 }
 
-/** Forma circular usada para revelar el nuevo tema. */
+/** Circular shape used to reveal the new theme. */
 private class CircleRevealShape(
     private val center: Offset,
     private val radius: Float
@@ -108,7 +107,7 @@ private class CircleRevealShape(
     }
 }
 
-/** Distancia máxima desde un punto hasta las esquinas del contenedor. */
+/** Maximum distance from a point to the container corners. */
 private fun maxDistance(point: Offset, size: Size): Float {
     if (size == Size.Zero) return 3000f
     val dx = max(point.x, size.width - point.x)
@@ -117,58 +116,57 @@ private fun maxDistance(point: Offset, size: Size): Float {
 }
 
 /**
- * Host de cambio de tema con animación circular estilo Telegram.
+ * Theme change host with Telegram-style circular animation.
  *
- * Comportamiento:
- * - Cada pulsación inicia una animación circular que revela el
- *   siguiente tema del ciclo (Light → Dark → Night → Light…, anclado
- *   al tema del sistema; ver [ThemeMode.next]) desde el punto de origen.
- * - Durante la animación, los toques en el botón de tema se ignoran
- *   (el usuario debe esperar a que la animación termine).
- * - Si una pulsación nueva interrumpe la animación antes de cubrir toda la
- *   pantalla, el cambio NO se confirma (el tema no cambia).
- * - El tema nuevo solo se confirma (commit) cuando la animación logra
- *   cubrir toda la pantalla.
- * - El fondo del tema se aplica tanto al contenido principal como a la
- *   capa de revelación, garantizando que el cambio visual sea completo.
+ * Behavior:
+ * - Each tap starts a circular animation that reveals the next theme
+ *   in the cycle (Light → Dark → Night → Light…, anchored to the
+ *   system theme; see [ThemeMode.next]) from the origin point.
+ * - During the animation, taps on the theme button are ignored (the
+ *   user must wait for the animation to finish).
+ * - If a new tap interrupts the animation before covering the entire
+ *   screen, the change is NOT confirmed (the theme does not change).
+ * - The new theme is only confirmed (committed) when the animation
+ *   manages to cover the entire screen.
+ * - The theme background is applied to both the main content and the
+ *   reveal layer, ensuring that the visual change is complete.
  *
- * Sincronización con el icono:
- * - El host anima un único progreso lineal en el tiempo ([progress],
- *   0 → 1 en 500 ms). El radio del círculo es ese progreso con easing
- *   FastOutSlowIn, y el mismo progreso se expone en [ThemeSwitchState]
- *   para que el icono del botón de tema se anime en perfecta sincronía
- *   con el círculo (ver [ThemeToggleButton]).
+ * Icon synchronization:
+ * - The host animates a single linear time progress ([progress],
+ *   0 → 1 in 500 ms). The circle radius is that progress with
+ *   FastOutSlowIn easing, and the same progress is exposed in
+ *   [ThemeSwitchState] so that the theme button icon animates in
+ *   perfect sync with the circle (see [ThemeToggleButton]).
  *
  * RTL:
- * - [currentLanguage] se utiliza para determinar si el idioma actual
- *   requiere escritura de derecha a izquierda.
- * - Se aplica LocalLayoutDirection = Rtl sobre todo el contenido cuando
- *   corresponde (mediante LocaleManager.isRtl), forzando la inversión
- *   visual del layout en Compose. Compatible con API 27–37 sin depender
- *   de applyOverrideConfiguration().
+ * - [currentLanguage] is used to determine if the current language
+ *   requires right-to-left writing.
+ * - LocalLayoutDirection = Rtl is applied to all content when
+ *   appropriate (via LocaleManager.isRtl), forcing the visual layout
+ *   inversion in Compose. Compatible with API 27–37 without depending
+ *   on applyOverrideConfiguration().
  *
- * Tipografía por idioma:
- * - [currentLanguage] se utiliza para determinar la familia de fuentes:
- *   IBM Plex Sans Arabic si el idioma es "ar", IBM Plex Sans por defecto.
- * - Se provee LocalAppFontFamily para que todos los componentes de
- *   tipografía usen la familia correcta automáticamente.
+ * Typography by language:
+ * - [currentLanguage] is used to determine the font family: IBM Plex
+ *   Sans Arabic if the language is "ar", IBM Plex Sans by default.
+ * - LocalAppFontFamily is provided so that all typography components
+ *   automatically use the correct family.
  *
- * Barras del sistema:
- * - Actualiza dinámicamente la apariencia de los iconos de las barras
- *   de estado y navegación (isAppearanceLightStatusBars e
- *   isAppearanceLightNavigationBars) según el tema activo:
- *   - Tema Light: iconos oscuros sobre fondo transparente.
- *   - Temas Dark y Night: iconos claros (blancos) sobre fondo
- *     transparente.
- * - Esto garantiza que los iconos del sistema siempre sean visibles
- *   independientemente del tema seleccionado.
+ * System bars:
+ * - Dynamically updates the appearance of the status and navigation
+ *   bar icons (isAppearanceLightStatusBars and
+ *   isAppearanceLightNavigationBars) according to the active theme:
+ *   - Light theme: dark icons on transparent background.
+ *   - Dark and Night themes: light (white) icons on transparent background.
+ * - This ensures that the system icons are always visible regardless
+ *   of the selected theme.
  *
- * @param currentTheme tema activo (Light, Dark o Night).
- * @param currentLanguage código de idioma guardado por el usuario.
- * @param systemIsDark indica si el sistema está en modo oscuro.
- * @param onThemeCommitted callback que se invoca cuando la animación
- *   de cambio de tema cubre toda la pantalla y se confirma el cambio.
- * @param content árbol de Compose de la aplicación.
+ * @param currentTheme active theme (Light, Dark or Night).
+ * @param currentLanguage language code saved by the user.
+ * @param systemIsDark indicates if the system is in dark mode.
+ * @param onThemeCommitted callback invoked when the theme change
+ *   animation covers the entire screen and the change is confirmed.
+ * @param content Compose tree of the application.
  */
 @Composable
 fun ThemeSwitcherHost(
@@ -190,13 +188,13 @@ fun ThemeSwitcherHost(
     var animationJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
 
-    // El tema que se está mostrando visualmente (puede ser el destino
-    // durante la animación, antes de confirmarse).
+    // The theme being visually displayed (may be the target during
+    // the animation, before being confirmed).
     val displayedTheme = pendingTarget ?: currentTheme
 
-    // Lambda para cambiar el tema: ignora toques si ya hay una animación
-    // en curso, evitando el uso de return@Unit que causa problemas de
-    // compilación en algunas versiones de Kotlin/AGP.
+    // Lambda to change the theme: ignores taps if there is already an
+    // animation in progress, avoiding the use of return@Unit which
+    // causes compilation problems in some Kotlin/AGP versions.
     val switchTheme: (Offset) -> Unit = { tap ->
         if (!isAnimating) {
             animationJob?.cancel()
@@ -214,7 +212,7 @@ fun ThemeSwitcherHost(
                         easing = LinearEasing
                     )
                 )
-                // Solo se confirma si la animación cubrió toda la pantalla.
+                // Only confirmed if the animation covered the entire screen.
                 pendingTarget?.let(onThemeCommitted)
                 pendingTarget = null
                 isAnimating = false
@@ -223,25 +221,25 @@ fun ThemeSwitcherHost(
         }
     }
 
-    // Dirección del layout según el idioma actual: RTL para árabe y
-    // otros idiomas de derecha a izquierda, LTR para el resto.
+    // Layout direction according to the current language: RTL for
+    // Arabic and other right-to-left languages, LTR for the rest.
     val layoutDirection = if (LocaleManager.isRtl(currentLanguage)) {
         LayoutDirection.Rtl
     } else {
         LayoutDirection.Ltr
     }
 
-    // Familia de fuentes según el idioma actual: IBM Plex Sans Arabic
-    // si el idioma es "ar", IBM Plex Sans por defecto.
+    // Font family according to the current language: IBM Plex Sans
+    // Arabic if the language is "ar", IBM Plex Sans by default.
     val fontFamily = if (currentLanguage == LocaleManager.LANGUAGE_AR) {
         IBMPlexSansArabicFamily
     } else {
         IBMPlexSansFamily
     }
 
-    // Actualiza dinámicamente la apariencia de las barras del sistema
-    // (iconos oscuros en tema Light, iconos claros en Dark y Night)
-    // cada vez que cambia el tema activo.
+    // Dynamically updates the system bars appearance (dark icons in
+    // Light theme, light icons in Dark and Night) every time the
+    // active theme changes.
     LaunchedEffect(currentTheme) {
         activity?.let { act ->
             val insetsController = WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -270,11 +268,11 @@ fun ThemeSwitcherHost(
                     containerSize = Size(size.width.toFloat(), size.height.toFloat())
                 }
         ) {
-            TwedMusicTheme(themeMode = currentTheme) {
+            MossicMusicTheme(themeMode = currentTheme) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(TwedTheme.colors.bg)
+                        .background(MossicTheme.colors.bg)
                 ) {
                     content()
                 }
@@ -282,7 +280,7 @@ fun ThemeSwitcherHost(
 
             val target = pendingTarget
             if (target != null) {
-                // Radio del círculo: progreso lineal con easing FastOutSlowIn.
+                // Circle radius: linear progress with FastOutSlowIn easing.
                 val currentRadius =
                     FastOutSlowInEasing.transform(progress.value) * revealTargetRadius
                 Box(
@@ -290,11 +288,11 @@ fun ThemeSwitcherHost(
                         .fillMaxSize()
                         .clip(CircleRevealShape(center, currentRadius))
                 ) {
-                    TwedMusicTheme(themeMode = target) {
+                    MossicMusicTheme(themeMode = target) {
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(TwedTheme.colors.bg)
+                                .background(MossicTheme.colors.bg)
                         ) {
                             content()
                         }
@@ -306,58 +304,58 @@ fun ThemeSwitcherHost(
 }
 
 // =========================================================================
-// Curvas de movimiento del icono (Material 3 motion)
+// Icon motion curves (Material 3 motion)
 // =========================================================================
 
-/** Giro del icono: arranca suave, acelera y se asienta con desaceleración larga. */
+/** Icon spin: starts smooth, accelerates and settles with long deceleration. */
 private val IconSpinEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-/** Entrada del icono nuevo (opacidad y escala): rápida al inicio, frena al llegar. */
+/** New icon enter (opacity and scale): fast at start, brakes on arrival. */
 private val IconEnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
-/** Salida del icono anterior (opacidad y escala): empieza lenta y se acelera. */
+/** Previous icon exit (opacity and scale): starts slow and accelerates. */
 private val IconExitEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
-/** Fracción del tiempo en la que el icono anterior termina de desvanecerse. */
+/** Time fraction when the previous icon finishes fading out. */
 private const val IconExitEnd = 0.3f
 
-/** Fracción del tiempo en la que el icono nuevo empieza a aparecer. */
+/** Time fraction when the new icon starts appearing. */
 private const val IconEnterStart = 0.12f
 
-/** Fracción del tiempo que tarda el icono nuevo en aparecer por completo. */
+/** Time fraction the new icon takes to appear completely. */
 private const val IconEnterSpan = 0.5f
 
-/** Escala mínima que alcanza el icono mientras sale o antes de terminar de entrar. */
+/** Minimum scale the icon reaches while exiting or before finishing to enter. */
 private const val IconMinScale = 0.5f
 
 /**
- * Botón circular que cambia el tema con la animación circular.
- * El círculo se origina en el centro del propio botón.
+ * Circular button that changes the theme with the circular animation.
+ * The circle originates at the center of the button itself.
  *
- * Animación del icono (sincronizada con el círculo mediante
+ * Icon animation (synchronized with the circle via
  * [ThemeSwitchState.progress]):
- * - Durante el cambio conviven DOS copias del botón: la de la capa del
- *   tema anterior (que el círculo va tapando) y la de la capa del tema
- *   nuevo (que el círculo va revelando). Cada copia dibuja el icono de
- *   SU propio tema ([LocalThemeMode]), así que el cambio de icono lo
- *   hace el propio círculo, sin Crossfade.
- * - Ambas copias comparten el mismo giro de 360° con la curva
- *   "emphasized" de Material 3: arranca suave, acelera y se asienta con
- *   una desaceleración larga, en lugar de frenar de golpe.
- * - El icono anterior se encoge y se desvanece al empezar el giro.
- * - El icono nuevo crece y aparece mientras gira, hasta quedar en su
- *   tamaño normal justo cuando termina el círculo.
- * - Al terminar, el giro llega a 360° (equivalente a 0°), por lo que no
- *   hay salto visual cuando la animación se confirma.
- * - Los toques se ignoran mientras la animación está en curso (el
- *   usuario debe esperar a que termine antes de volver a tocar).
+ * - During the change, TWO copies of the button coexist: the one from
+ *   the previous theme layer (which the circle is covering) and the
+ *   one from the new theme layer (which the circle is revealing). Each
+ *   copy draws the icon of ITS own theme ([LocalThemeMode]), so the
+ *   icon change is done by the circle itself, without Crossfade.
+ * - Both copies share the same 360° spin with the Material 3
+ *   "emphasized" curve: starts smooth, accelerates and settles with a
+ *   long deceleration, instead of braking abruptly.
+ * - The previous icon shrinks and fades when the spin starts.
+ * - The new icon grows and appears while spinning, until it reaches
+ *   its normal size just when the circle finishes.
+ * - When finished, the spin reaches 360° (equivalent to 0°), so there
+ *   is no visual jump when the animation is confirmed.
+ * - Taps are ignored while the animation is in progress (the user
+ *   must wait for it to finish before tapping again).
  *
- * El color del icono es único en los 3 temas: `icon.active.bg`, porque
- * el botón se dibuja directamente sobre el fondo de la pantalla.
+ * The icon color is unique across the 3 themes: `icon.active.bg`,
+ * because the button is drawn directly on the screen background.
  *
- * - [enabled]: controla si el botón responde a clicks. Útil cuando el
- *   botón está desvaneciéndose con el scroll y no debe ser interactuable
- *   hasta estar completamente visible. Por defecto true.
+ * - [enabled]: controls if the button responds to clicks. Useful when
+ *   the button is fading with scroll and should not be interactive
+ *   until fully visible. Default true.
  */
 @Composable
 fun ThemeToggleButton(
@@ -366,12 +364,12 @@ fun ThemeToggleButton(
 ) {
     val switchTheme = LocalThemeSwitch.current
     val switchState = LocalThemeSwitchState.current
-    // Tema de la capa donde se está dibujando esta copia del botón.
+    // Theme of the layer where this copy of the button is being drawn.
     val layerTheme = LocalThemeMode.current
     var buttonCenter by remember { mutableStateOf(Offset.Zero) }
 
-    // Durante el cambio, la copia cuyo tema es el destino es la entrante
-    // (la que el círculo revela); la otra es la saliente.
+    // During the change, the copy whose theme is the target is the
+    // incoming one (the one the circle reveals); the other is the outgoing.
     val isIncoming = switchState.isAnimating && layerTheme == switchState.displayedTheme
     val isOutgoing = switchState.isAnimating && !isIncoming
 
@@ -396,9 +394,9 @@ fun ThemeToggleButton(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = stringResource(R.string.cd_change_theme),
-            tint = TwedTheme.colors.icon.active.bg,
+            tint = MossicTheme.colors.icon.active.bg,
             modifier = Modifier.graphicsLayer {
-                // Lectura del progreso en la fase de dibujo: no recompone.
+                // Progress read in the draw phase: does not recompose.
                 val t = switchState.progress.value
                 if (isIncoming || isOutgoing) {
                     rotationZ = 360f * IconSpinEasing.transform(t)

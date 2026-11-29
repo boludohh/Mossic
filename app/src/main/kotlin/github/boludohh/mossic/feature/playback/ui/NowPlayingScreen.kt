@@ -71,33 +71,34 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
 import github.boludohh.mossic.R
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import github.boludohh.mossic.feature.playback.RepeatMode
 
-/** Margen horizontal de carátula / textos (independiente de densidad). */
+/** Horizontal margin of cover / texts (density-independent). */
 private val ContentHorizontalPadding = 28.dp
 
-/** Esquinas de la carátula a pantalla completa. */
+/** Corner radius of the full-screen cover. */
 private val CoverCornerFull = 20.dp
 
-/** Grosor del borde Path+Stroke de la carátula. */
+/** Thickness of the cover's Path+Stroke border. */
 private val CoverStrokeWidth = 1.5.dp
 
-/** Bloque fijo de seek + transporte + acciones secundarias desde el fondo. */
+/** Fixed block of seek + transport + secondary actions from the bottom. */
 private val ControlsBlockHeight = 250.dp
 
 private val CloseDragThreshold = 120.dp
 
 
 /**
- * Pantalla Now Playing (panel expandido).
+ * Now Playing screen (expanded panel).
  *
  * Layout:
- * - Zona superior flexible: handle + carátula grande + título/artista.
- * - Zona inferior fija [ControlsBlockHeight] desde el fondo interior:
- *   seekbar, transporte (shuffle/prev/play/next/repeat) y fila de
- *   acciones (edit / lyrics / favorite / queue / more).
- * Así el transporte no baja cuando título o artista ocupan 2 líneas.
+ * - Flexible top zone: handle + large cover + title/artist.
+ * - Fixed bottom zone [ControlsBlockHeight] from the inner bottom:
+ *   seekbar, transport (shuffle/prev/play/next/repeat) and actions row
+ *   (edit / lyrics / favorite / queue / more).
+ * This way the transport does not shift down when the title or artist
+ * take 2 lines.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,12 +117,12 @@ fun NowPlayingScreen(
 ) {
     BackHandler(enabled = expandProgress > 0.85f, onBack = onClose)
 
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val metaColor = TwedTheme.colors.text.tertiary
-    val accentColor = TwedTheme.colors.control.fill
-    val placeholderBg = TwedTheme.colors.e1
-    val placeholderIconColor = TwedTheme.colors.icon.deco.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val metaColor = MossicTheme.colors.text.tertiary
+    val accentColor = MossicTheme.colors.control.fill
+    val placeholderBg = MossicTheme.colors.e1
+    val placeholderIconColor = MossicTheme.colors.icon.deco.e1
     val density = LocalDensity.current
     val closeThresholdPx = with(density) { CloseDragThreshold.toPx() }
 
@@ -152,7 +153,7 @@ fun NowPlayingScreen(
                 )
             }
     ) {
-        // ——— Zona superior (flexible): handle + carátula + textos ———
+        // ——— Top zone (flexible): handle + cover + texts ———
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -165,13 +166,13 @@ fun NowPlayingScreen(
                     .padding(top = 8.dp, bottom = 25.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(TwedTheme.colors.border.deco.surface)
+                    .background(MossicTheme.colors.border.deco.surface)
                     .graphicsLayer {
                         alpha = ((progress - 0.4f) / 0.4f).coerceIn(0f, 1f)
                     }
             )
 
-            // Carátula: ancho completo del padding → escala con cualquier DPI
+            // Cover: full width within the padding → scales with any DPI
             Box(
                 modifier = Modifier
                     .weight(1f, fill = true)
@@ -226,7 +227,7 @@ fun NowPlayingScreen(
                     val cover = state.coverFile
                     if (cover != null) {
                         val sidePx = with(density) {
-                            // ~ ancho de pantalla menos padding; Coil downsamples
+                            // ~ screen width minus padding; Coil downsamples
                             (400.dp).roundToPx()
                         }
                         AsyncImage(
@@ -244,7 +245,7 @@ fun NowPlayingScreen(
                 }
             }
 
-            // Título / artista: altura mínima de 2 líneas → no empuja el bloque inferior
+            // Title / artist: minimum height of 2 lines → does not push the bottom block
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -283,7 +284,7 @@ fun NowPlayingScreen(
             }
         }
 
-        // ——— Bloque fijo desde el fondo interior (250.dp) ———
+        // ——— Fixed block from the inner bottom (250.dp) ———
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -295,7 +296,7 @@ fun NowPlayingScreen(
                 },
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Seekbar fino + thumb circular + tiempos (referencia)
+            // Thin seekbar + circular thumb + times (reference)
             NowPlayingSeekBar(
                 progress = displayProgress.coerceIn(0f, 1f),
                 positionMs = if (scrubbing) {
@@ -318,7 +319,7 @@ fun NowPlayingScreen(
                 }
             )
 
-            // Transporte: shuffle · prev · play · next · repeat
+            // Transport: shuffle · prev · play · next · repeat
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -364,7 +365,7 @@ fun NowPlayingScreen(
                 )
             }
 
-            // Acciones secundarias (boceto)
+            // Secondary actions (sketch)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -376,19 +377,19 @@ fun NowPlayingScreen(
                     iconRes = R.drawable.ic_edit_audio,
                     contentDescription = stringResource(R.string.cd_edit_audio),
                     size = 24.dp,
-                    onClick = { /* equalizer / edit: siguiente fase */ }
+                    onClick = { /* equalizer / edit: next phase */ }
                 )
                 NowPlayingIconButton(
                     iconRes = R.drawable.ic_lyrics_outline,
                     contentDescription = stringResource(R.string.cd_lyrics),
                     size = 24.dp,
-                    onClick = { /* lyrics: siguiente fase */ }
+                    onClick = { /* lyrics: next phase */ }
                 )
                 NowPlayingIconButton(
                     iconRes = R.drawable.ic_favorite_outline,
                     contentDescription = stringResource(R.string.cd_favorite),
                     size = 24.dp,
-                    onClick = { /* favoritos: siguiente fase */ }
+                    onClick = { /* favorites: next phase */ }
                 )
                 NowPlayingIconButton(
                     iconRes = R.drawable.ic_queue_music,
@@ -400,7 +401,7 @@ fun NowPlayingScreen(
                     iconRes = R.drawable.ic_more_horiz,
                     contentDescription = stringResource(R.string.cd_more_options),
                     size = 24.dp,
-                    onClick = { /* more: siguiente fase */ }
+                    onClick = { /* more: next phase */ }
                 )
             }
         }
@@ -411,7 +412,7 @@ fun NowPlayingScreen(
         ModalBottomSheet(
             onDismissRequest = { showQueue = false },
             sheetState = sheetState,
-            containerColor = TwedTheme.colors.surface
+            containerColor = MossicTheme.colors.surface
         ) {
             Text(
                 text = stringResource(R.string.cd_queue),
@@ -507,7 +508,7 @@ private fun NowPlayingIconButton(
     activeColor: Color = Color.Unspecified
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val defaultTint = TwedTheme.colors.icon.active.bg
+    val defaultTint = MossicTheme.colors.icon.active.bg
     val tint = if (active && activeColor != Color.Unspecified) activeColor else defaultTint
     Box(
         modifier = Modifier
@@ -536,8 +537,8 @@ private fun formatPlayerTime(ms: Long): String {
 }
 
 /**
- * Seekbar estilo referencia: track fino (~3.dp), thumb circular,
- * tiempos debajo alineados a los extremos.
+ * Reference-style seekbar: thin track (~3.dp), circular thumb,
+ * times below aligned to the edges.
  */
 @Composable
 private fun NowPlayingSeekBar(
@@ -595,7 +596,7 @@ private fun NowPlayingSeekBar(
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Track de fondo (fino)
+            // Background track (thin)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -603,7 +604,7 @@ private fun NowPlayingSeekBar(
                     .clip(RoundedCornerShape(percent = 50))
                     .background(inactiveColor)
             )
-            // Tramo activo
+            // Active segment
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -612,7 +613,7 @@ private fun NowPlayingSeekBar(
                     .clip(RoundedCornerShape(percent = 50))
                     .background(activeColor)
             )
-            // Thumb circular centrado en el progreso
+            // Circular thumb centered on the progress
             val thumbOffsetPx = if (barWidthPx > 0f) {
                 val r = with(density) { (thumbDiameter / 2).toPx() }
                 (fraction * barWidthPx - r).coerceIn(

@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.main.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -30,15 +30,15 @@ import github.boludohh.mossic.R
 import github.boludohh.mossic.feature.main.NavTab
 
 /**
- * Contenido de iconos del panel inferior de navegación.
+ * Icon content of the bottom navigation panel.
  *
- * Forma, color de fondo y borde superior los aporta el contenedor
- * unificado en [github.boludohh.mossic.feature.main.MainScreen], para que
- * mini player y nav sean el mismo panel.
+ * Shape, background color and top border are provided by the unified
+ * container in [github.boludohh.mossic.feature.main.MainScreen], so
+ * that mini player and nav are the same panel.
  *
- * - Altura fija de 130 dp (incluye padding de navigationBars).
- * - Crossfade outline/filled + elevación del icono activo (300 ms).
- * - Sin ripple.
+ * - Fixed height of 130 dp (includes navigationBars padding).
+ * - Crossfade outline/filled + active icon elevation (300 ms).
+ * - No ripple.
  */
 @Composable
 fun BottomNavigationPanel(
@@ -76,8 +76,8 @@ private fun NavIcon(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activeColor = TwedTheme.colors.icon.active.surface
-    val inactiveColor = TwedTheme.colors.icon.inactive.surface
+    val activeColor = MossicTheme.colors.icon.active.surface
+    val inactiveColor = MossicTheme.colors.icon.inactive.surface
     val interactionSource = remember { MutableInteractionSource() }
 
     val offsetAnimation by animateDpAsState(

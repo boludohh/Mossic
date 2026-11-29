@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.artists
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,54 +29,55 @@ import github.boludohh.mossic.feature.tabs.artists.components.ArtistCircle
 import github.boludohh.mossic.core.designsystem.theme.screenTitle
 import androidx.lifecycle.viewmodel.compose.viewModel
 /**
- * Pantalla de artistas de TwedMusic.
+ * Artists screen of Mossic.
  *
- * Muestra un grid de 2 columnas con círculos de 160dp (con la carátula
- * real del artista cuando el pipeline de enriquecido la resolvió, o
- * placeholder mientras tanto) y el nombre del artista debajo. El
- * header (título + conteo) forma parte del scroll junto con los círculos.
+ * Shows a 2-column grid with 160dp circles (with the real artist cover
+ * when the enrichment pipeline resolved it, or a placeholder in the
+ * meantime) and the artist name below. The header (title + count) is
+ * part of the scroll along with the circles.
  *
- * **Enriquecido remoto (MusicBrainz → Fanart.tv → Room → disco → Coil)**:
- * al entrar a la pestaña, un [LaunchedEffect] dispara
+ * **Remote enrichment (MusicBrainz → Fanart.tv → Room → disk → Coil)**:
+ * when entering the tab, a [LaunchedEffect] triggers
  * [github.boludohh.mossic.core.data.repository.ArtistImageRepository.enrichArtists]
- * con los nombres distintos de artista. El repositorio es cache-first
- * (no repite peticiones ya resueltas) y secuencial con ~1.1s entre
- * llamadas (rate limit de MusicBrainz). Las imágenes resueltas llegan
- * a las celdas reactivamente vía [github.boludohh.mossic.core.data.repository.ArtistImageRepository.artistImages].
+ * with the distinct artist names. The repository is cache-first (does
+ * not repeat already resolved requests) and sequential with ~1.1s
+ * between calls (MusicBrainz rate limit). The resolved images reach the
+ * cells reactively via
+ * [github.boludohh.mossic.core.data.repository.ArtistImageRepository.artistImages].
  *
- * **Componente separado**: cada celda del grid se renderiza con
- * [ArtistCircle] (archivo independiente en `artists/components/`),
- * que concentra la geometría del círculo y recibe el [java.io.File]
- * de imagen cuando existe. Esta pantalla se reserva para la
- * orquestación: datos, enriquecido, header, fade y grid.
+ * **Separate component**: each grid cell is rendered with [ArtistCircle]
+ * (independent file in `artists/components/`), which concentrates the
+ * circle geometry and receives the image [java.io.File] when it exists.
+ * This screen is reserved for orchestration: data, enrichment, header,
+ * fade and grid.
  *
- * **Efecto fade superior condicional**: se dibuja un gradiente vertical
- * en el tope del área de scroll (de color de fondo opaco a transparente
- * hacia abajo), pero SOLO cuando el usuario hace scroll. En reposo
- * (lista arriba, sin scroll) el fade está apagado (alfa 0), por lo que
- * no afecta al texto de conteo ni al primer círculo. Apenas se detecta
- * scroll, el fade se enciende progresivamente (0 → 1) hasta alcanzar
- * su intensidad máxima tras 48dp de recorrido.
+ * **Conditional top fade effect**: a vertical gradient is drawn at the
+ * top of the scroll area (from opaque background color to transparent
+ * downwards), but ONLY when the user scrolls. At rest (list at the top,
+ * no scroll) the fade is off (alpha 0), so it does not affect the count
+ * text or the first circle. As soon as scroll is detected, the fade
+ * turns on progressively (0 → 1) until it reaches its maximum intensity
+ * after 48dp of travel.
  *
- * **Geometría óptica idéntica a TracksScreen**: el título y el conteo
- * usan los mismos paddings (start=24dp, top=8dp, end=15dp) y separaciones
- * (8dp entre título y conteo, 24dp entre conteo y primer círculo) que
- * en la pantalla de pistas, garantizando alineación visual consistente
- * entre pestañas.
+ * **Optical geometry identical to TracksScreen**: the title and count
+ * use the same paddings (start=24dp, top=8dp, end=15dp) and separations
+ * (8dp between title and count, 24dp between count and first circle) as
+ * the tracks screen, guaranteeing consistent visual alignment between
+ * tabs.
  *
- * @param modifier Modificador de Compose opcional.
+ * @param modifier Optional Compose modifier.
  */
 @Composable
 fun ArtistsScreen(
     modifier: Modifier = Modifier,
     viewModel: ArtistsViewModel = viewModel()
 ) {
-    // Artistas únicos ordenados y mapa de imágenes: vienen del ViewModel
+    // Sorted unique artists and image map: come from the ViewModel
     val artists by viewModel.artists.collectAsState()
     val artistImages by viewModel.artistImages.collectAsState()
-    val screenTitleColor = TwedTheme.colors.text.primary
-    val tracksCountTextColor = TwedTheme.colors.text.secondary
-    val backgroundColor = TwedTheme.colors.bg
+    val screenTitleColor = MossicTheme.colors.text.primary
+    val tracksCountTextColor = MossicTheme.colors.text.secondary
+    val backgroundColor = MossicTheme.colors.bg
     val gridState = rememberLazyGridState()
     Column(
         modifier = modifier
@@ -91,17 +92,17 @@ fun ArtistsScreen(
             contentPadding = PaddingValues(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header con título de pestaña y conteo de artistas como primer item del scroll.
-            // Suben juntos con los círculos al hacer scroll.
-            // Geometría óptica (bajo la barra de estado):
-            // - Base de iconos: 35dp
-            // - Título: 35 + 20 = 55dp (compensando ~4dp de leading de fuente 36sp)
-            // - Viewport del scroll: 43dp (definido en MainScreen)
-            // - Padding top del título: 55 - 43 - 4 = 8dp (compensación óptica)
-            // - Conteo: 8dp debajo del título
-            // - Lista: 24dp debajo del conteo
-            // - start = 24dp: alineado con el glifo del icono de menú
-            //   (12dp del contentPadding del grid + 12dp propios = 24dp)
+            // Header with tab title and artist count as the first scroll item.
+            // They scroll up together with the circles.
+            // Optical geometry (below the status bar):
+            // - Icon base: 35dp
+            // - Title: 35 + 20 = 55dp (compensating ~4dp of leading of the 36sp font)
+            // - Scroll viewport: 43dp (defined in MainScreen)
+            // - Title top padding: 55 - 43 - 4 = 8dp (optical compensation)
+            // - Count: 8dp below the title
+            // - List: 24dp below the count
+            // - start = 24dp: aligned with the menu icon glyph
+            //   (12dp of the grid contentPadding + 12dp of its own = 24dp)
             item(
                 key = "artists_header",
                 span = { GridItemSpan(maxLineSpan) }
@@ -111,7 +112,7 @@ fun ArtistsScreen(
                         .fillMaxWidth()
                         .padding(start = 12.dp, top = 51.dp, end = 3.dp, bottom = 24.dp)
                 ) {
-                    // Título de pestaña
+                    // Tab title
                     Text(
                         text = stringResource(R.string.artists_screen_placeholder),
                         style = screenTitle(),
@@ -119,7 +120,7 @@ fun ArtistsScreen(
                         textAlign = TextAlign.Start
                     )
 
-                    // Conteo de artistas (8dp debajo del título)
+                    // Artist count (8dp below the title)
                     Text(
                         text = stringResource(R.string.main_artists_count, artists.size),
                         style = MaterialTheme.typography.bodyLarge,
@@ -130,7 +131,7 @@ fun ArtistsScreen(
                 }
             }
 
-            // Grid de artistas: cada celda delega su visual en ArtistCircle
+            // Artist grid: each cell delegates its visual to ArtistCircle
             items(
                 items = artists,
                 key = { artistName -> artistName }

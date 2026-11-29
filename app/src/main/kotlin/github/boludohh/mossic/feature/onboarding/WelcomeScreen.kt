@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.onboarding
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -45,9 +45,9 @@ import github.boludohh.mossic.feature.onboarding.components.FloatingIconsBackgro
 import kotlinx.coroutines.delay
 
 /**
- * Duraciones y delays de las animaciones de entrada escalonada.
- * Cada elemento aparece con un delay progresivo para crear un efecto
- * de revelación secuencial sin typewriter.
+ * Durations and delays of the staggered entrance animations.
+ * Each element appears with a progressive delay to create a sequential
+ * reveal effect without a typewriter.
  */
 private const val FADE_IN_DURATION_MS = 400
 private const val DELAY_LOGO_MS = 0L
@@ -58,7 +58,7 @@ private const val DELAY_FEATURES_MS = 800L
 private const val DELAY_BUTTON_MS = 1000L
 
 /**
- * Especificación de una feature (icono + etiqueta) de la fila inferior.
+ * Specification of a feature (icon + label) in the bottom row.
  */
 private data class FeatureSpec(
     val iconRes: Int,
@@ -66,45 +66,44 @@ private data class FeatureSpec(
 )
 
 /**
- * Pantalla de bienvenida de la Splash (solo primera instalación).
+ * Welcome screen of the splash (first install only).
  *
- * Diseño rediseñado con layout centrado vertical:
- * - Fondo de iconos flotantes (5 iconos gigantes únicos distribuidos
- *   con lógica de no-colisiones).
- * - Logo de la app (ic_app_logo con sus colores originales preservados).
- * - Título bicolor "TwedMusic" (Open en text.primary, Player en
- *   secondaryOnBg).
- * - Tagline en negrita (ej. "Tu música, a tu manera.").
- * - Descripción de 2 líneas con ancho acotado para salto elegante.
- * - Fila de 4 features con separadores verticales (música local,
- *   sin anuncios, código abierto, personalizable).
- * - Botón "Comenzar" centrado horizontalmente.
+ * Redesigned layout with vertical centering:
+ * - Floating-icon background (5 unique giant icons distributed with
+ *   non-collision logic).
+ * - App logo (ic_app_logo with its original colors preserved).
+ * - Two-tone title ("Open" in text.primary, "Player" in text.secondary).
+ * - Bold tagline (e.g. "Your music, your way.").
+ * - Two-line description with a bounded width for an elegant wrap.
+ * - Row of 4 features with vertical separators (local music, no ads,
+ *   open source, customizable).
+ * - "Start" button horizontally centered.
  *
- * Entrada estática con fade-in escalonado (sin typewriter):
- * - Logo aparece primero (delay 0ms)
- * - Título + tagline (delay 200ms / 400ms)
- * - Descripción (delay 600ms)
+ * Static entrance with staggered fade-in (no typewriter):
+ * - Logo appears first (delay 0ms)
+ * - Title + tagline (delay 200ms / 400ms)
+ * - Description (delay 600ms)
  * - Features (delay 800ms)
- * - Botón Comenzar (delay 1000ms)
+ * - Start button (delay 1000ms)
  *
- * Z-order (de atrás hacia adelante):
- * 1. Fondo sólido (background)
- * 2. Iconos flotantes (detrás del contenido)
- * 3. Contenido principal centrado (logo, textos, features, botón)
+ * Z-order (back to front):
+ * 1. Solid background
+ * 2. Floating icons (behind the content)
+ * 3. Centered main content (logo, texts, features, button)
  *
- * La cápsula "Comenzar" se adapta automáticamente al tema mediante
- * los slots semánticos del colorScheme.
+ * The "Start" capsule automatically adapts to the theme through the
+ * semantic slots of the colorScheme.
  */
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
-    val backgroundColor = TwedTheme.colors.bg
-    val highContrastColor = TwedTheme.colors.text.primary
-    val secondaryColor = TwedTheme.colors.text.secondary
-    val separatorColor = TwedTheme.colors.border.deco.bg
+    val backgroundColor = MossicTheme.colors.bg
+    val highContrastColor = MossicTheme.colors.text.primary
+    val secondaryColor = MossicTheme.colors.text.secondary
+    val separatorColor = MossicTheme.colors.border.deco.bg
     val appName = stringResource(R.string.app_name)
     val scrollState = rememberScrollState()
 
-    // Control de aparición escalonada de cada sección
+    // Staggered appearance control for each section
     var showLogo by remember { mutableStateOf(false) }
     var showTitle by remember { mutableStateOf(false) }
     var showTagline by remember { mutableStateOf(false) }
@@ -112,7 +111,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
     var showFeatures by remember { mutableStateOf(false) }
     var showButton by remember { mutableStateOf(false) }
 
-    // Animación escalonada: cada sección aparece con un delay progresivo
+    // Staggered animation: each section appears with a progressive delay
     LaunchedEffect(Unit) {
         showLogo = true
         delay(DELAY_TITLE_MS)
@@ -127,7 +126,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
         showButton = true
     }
 
-    // Lista de features con sus iconos y labels localizados
+    // List of features with their icons and localized labels
     val features = remember {
         listOf(
             FeatureSpec(R.drawable.ic_folder_filled, R.string.welcome_feature_local),
@@ -143,11 +142,11 @@ fun WelcomeScreen(onStart: () -> Unit) {
             .background(backgroundColor)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // z-order 1: iconos flotantes gigantes distribuidos por la pantalla
+        // z-order 1: giant floating icons distributed across the screen
         FloatingIconsBackground()
 
-        // z-order 2: contenido principal centrado con scroll de seguridad
-        // para pantallas bajas (nunca se corta contenido)
+        // z-order 2: centered main content with a safety scroll for short
+        // screens (content is never cut off)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -156,7 +155,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Logo de la app (preserva sus colores originales con tint = Unspecified)
+            // App logo (preserves its original colors with tint = Unspecified)
             AnimatedVisibility(
                 visible = showLogo,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))
@@ -171,7 +170,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Spacer(Modifier.height(24.dp))
 
-            // Título bicolor "TwedMusic"
+            // Two-tone title ("Open" / "Player")
             AnimatedVisibility(
                 visible = showTitle,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))
@@ -198,7 +197,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Spacer(Modifier.height(12.dp))
 
-            // Tagline en negrita
+            // Bold tagline
             AnimatedVisibility(
                 visible = showTagline,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))
@@ -214,7 +213,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Spacer(Modifier.height(16.dp))
 
-            // Descripción de 2 líneas con ancho acotado
+            // Two-line description with a bounded width
             AnimatedVisibility(
                 visible = showDescription,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))
@@ -230,7 +229,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Spacer(Modifier.height(40.dp))
 
-            // Fila de 4 features con separadores verticales
+            // Row of 4 features with vertical separators
             AnimatedVisibility(
                 visible = showFeatures,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))
@@ -249,7 +248,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                             modifier = Modifier.weight(1f)
                         )
                         if (index < features.lastIndex) {
-                            // Separador vertical entre features
+                            // Vertical separator between features
                             Box(
                                 modifier = Modifier
                                     .width(1.dp)
@@ -263,7 +262,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Spacer(Modifier.height(48.dp))
 
-            // Botón "Comenzar" centrado
+            // Centered "Start" button
             AnimatedVisibility(
                 visible = showButton,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))
@@ -281,8 +280,8 @@ fun WelcomeScreen(onStart: () -> Unit) {
 }
 
 /**
- * Item individual de feature: icono de 22dp centrado + etiqueta de
- * 2 líneas debajo. Se usa dentro de la fila de 4 features.
+ * Individual feature item: centered 22dp icon + two-line label below.
+ * Used inside the row of 4 features.
  */
 @Composable
 private fun FeatureItem(

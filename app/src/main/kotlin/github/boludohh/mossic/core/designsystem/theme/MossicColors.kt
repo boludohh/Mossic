@@ -7,7 +7,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 // =========================================================================
-// Semantic color token contract (TwedColors)
+// Semantic color token contract (MossicColors)
 // =========================================================================
 //
 // This file defines WHAT each token means. The hex values for each theme
@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.Color
 // - Pure grayscale scale: no primary color and no pink/violet tones.
 //   The only exception is the error/warning/success states.
 // - Layer hierarchy, from back to front:
-//   bg → surface → e1 → e2 → e3 → e4
+//   bg -> surface -> e1 -> e2 -> e3 -> e4
 //   Each new layer rests on the previous one (a card on the background
 //   is `surface`; a chip inside that card is `e1`; and so on).
 // - Borders and icons are defined PER LAYER: choose the token for the
@@ -28,7 +28,7 @@ import androidx.compose.ui.graphics.Color
 //
 // Access from any composable:
 //
-//     val colors = TwedTheme.colors
+//     val colors = MossicTheme.colors
 //     Text(color = colors.text.primary)
 //     Icon(tint = colors.icon.active.surface)
 //     Modifier.border(1.dp, colors.border.deco.e1)
@@ -46,17 +46,17 @@ import androidx.compose.ui.graphics.Color
  */
 @Immutable
 class LayerColors(
-    /** Value for elements drawn directly on the background ([TwedColors.bg]). */
+    /** Value for elements drawn directly on the background ([MossicColors.bg]). */
     val bg: Color,
-    /** Value for elements drawn on [TwedColors.surface]. */
+    /** Value for elements drawn on [MossicColors.surface]. */
     val surface: Color,
-    /** Value for elements drawn on [TwedColors.e1]. */
+    /** Value for elements drawn on [MossicColors.e1]. */
     val e1: Color,
-    /** Value for elements drawn on [TwedColors.e2]. */
+    /** Value for elements drawn on [MossicColors.e2]. */
     val e2: Color,
-    /** Value for elements drawn on [TwedColors.e3]. */
+    /** Value for elements drawn on [MossicColors.e3]. */
     val e3: Color,
-    /** Value for elements drawn on [TwedColors.e4]. */
+    /** Value for elements drawn on [MossicColors.e4]. */
     val e4: Color
 )
 
@@ -66,15 +66,15 @@ class LayerColors(
  */
 @Immutable
 class RaisedColors(
-    /** Value for elements drawn on [TwedColors.surface]. */
+    /** Value for elements drawn on [MossicColors.surface]. */
     val surface: Color,
-    /** Value for elements drawn on [TwedColors.e1]. */
+    /** Value for elements drawn on [MossicColors.e1]. */
     val e1: Color,
-    /** Value for elements drawn on [TwedColors.e2]. */
+    /** Value for elements drawn on [MossicColors.e2]. */
     val e2: Color,
-    /** Value for elements drawn on [TwedColors.e3]. */
+    /** Value for elements drawn on [MossicColors.e3]. */
     val e3: Color,
-    /** Value for elements drawn on [TwedColors.e4]. */
+    /** Value for elements drawn on [MossicColors.e4]. */
     val e4: Color
 )
 
@@ -252,7 +252,7 @@ class ControlColors(
 class StatusColors(
     /**
      * Color for text, icon, or border of the state drawn on ANY
-     * layer (bg..e4). Contrast ≥ 4.5:1 with all layers of the theme.
+     * layer (bg..e4). Contrast >= 4.5:1 with all layers of the theme.
      */
     val fg: Color,
     /** Soft background for banners, chips, and snackbars of the state. */
@@ -272,11 +272,11 @@ class StatusColors(
 // -------------------------------------------------------------------------
 
 /**
- * All semantic tokens of a theme. Obtain with [TwedTheme.colors] and
+ * All semantic tokens of a theme. Obtain with [MossicTheme.colors] and
  * define one instance per theme in Color.kt.
  */
 @Immutable
-class TwedColors(
+class MossicColors(
     /** Layer 0: screen background. Everything rests on it. */
     val bg: Color,
     /** Layer 1: cards, highlighted rows, main panels. */
@@ -314,18 +314,18 @@ class TwedColors(
 // -------------------------------------------------------------------------
 
 /**
- * Active palette. Provided in [TwedMusicTheme]; the default value is
+ * Active palette. Provided in [MossicMusicTheme]; the default value is
  * Light only for previews outside the theme.
  */
-val LocalTwedColors = compositionLocalOf { LightTwedColors }
+val LocalMossicColors = compositionLocalOf { LightMossicColors }
 
 /**
  * Access point to the active theme tokens:
- * `TwedTheme.colors.text.primary`, `TwedTheme.colors.surface`, etc.
+ * `MossicTheme.colors.text.primary`, `MossicTheme.colors.surface`, etc.
  */
-object TwedTheme {
-    val colors: TwedColors
+object MossicTheme {
+    val colors: MossicColors
         @Composable
         @ReadOnlyComposable
-        get() = LocalTwedColors.current
+        get() = LocalMossicColors.current
 }

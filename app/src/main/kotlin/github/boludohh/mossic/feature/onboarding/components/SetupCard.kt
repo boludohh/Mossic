@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.onboarding.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -29,10 +29,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import github.boludohh.mossic.R
 /**
- * Estado de un permiso en una tarjeta de la Splash.
- * - [GRANTED]: permiso concedido, muestra icono check verde.
- * - [DENIED]: permiso no concedido, muestra icono X rojo.
- * - `null`: sin icono (usado en tarjetas de idioma).
+ * State of a permission on a splash card.
+ * - [GRANTED]: permission granted, shows a green check icon.
+ * - [DENIED]: permission not granted, shows a red X icon.
+ * - `null`: no icon (used on language cards).
  */
 enum class PermissionState {
     GRANTED,
@@ -40,29 +40,28 @@ enum class PermissionState {
 }
 
 /**
- * Tarjeta reutilizable de la Splash, con el estilo de la referencia:
- * icono circular a la izquierda, título y descripción.
+ * Reusable splash card, following the reference style: circular icon
+ * on the left, title and description.
  *
- * Se usa para las tarjetas de permisos y para las de idioma.
- * - [selected]: resalta el borde con TwedTheme.colors.border.active (máximo contraste
- *   en los 3 temas, máximo contraste) para el idioma activo.
- * - [permissionState]: muestra icono de estado del permiso con
- *   transición suave (Crossfade) entre X roja (DENIED) y check verde
- *   (GRANTED). `null` para tarjetas sin icono de estado (idiomas).
- * - [iconAsFlag]: cuando es true, el icono ocupa los 44dp completos
- *   del círculo con clip circular y sin tint (preserva los colores
- *   originales de las banderas). Cuando es false, el icono es 22dp
- *   con tint inverseOnSurface (comportamiento estándar).
- * - [roundTop] / [roundBottom]: controlan el redondeo de esquinas para
- *   componer grupos tipo "panel unido": la primera tarjeta del grupo
- *   redondea arriba, la última redondea abajo y las intermedias van
- *   rectas y alineadas.
+ * Used for both permission cards and language cards.
+ * - [selected]: highlights the border with [MossicTheme.colors.border.active]
+ *   (maximum contrast in all 3 themes) for the active language.
+ * - [permissionState]: shows the permission state icon with a smooth
+ *   transition (Crossfade) between a red X (DENIED) and a green check
+ *   (GRANTED). `null` for cards without a state icon (languages).
+ * - [iconAsFlag]: when true, the icon fills the full 44dp of the circle
+ *   with a circular clip and no tint (preserves the original flag
+ *   colors). When false, the icon is 22dp with the icon.active.e1 tint
+ *   (standard behavior).
+ * - [roundTop] / [roundBottom]: control corner rounding to build
+ *   "joined panel" groups: the first card of the group rounds the top,
+ *   the last rounds the bottom, and the middle ones stay square and
+ *   aligned.
  *
- * El círculo que contiene el icono usa TwedTheme.colors.e1 (superficie
- * elevada nivel 2 según el documento de colores). El icono dentro del
- * círculo y el título de la tarjeta usan text.primary / icon.active (máximo contraste
- * en los 3 temas), excepto cuando iconAsFlag es true (las banderas
- * mantienen sus colores originales).
+ * The circle containing the icon uses MossicTheme.colors.e1 (elevated
+ * surface token). The icon inside the circle and the card title use
+ * icon.active.e1 / text.primary (maximum contrast in all 3 themes),
+ * except when iconAsFlag is true (flags keep their original colors).
  */
 @Composable
 fun SetupCard(
@@ -78,7 +77,7 @@ fun SetupCard(
     onClick: (() -> Unit)? = null
 ) {
     val border = if (selected) {
-        BorderStroke(2.dp, TwedTheme.colors.border.active.surface)
+        BorderStroke(2.dp, MossicTheme.colors.border.active.surface)
     } else {
         null
     }
@@ -101,14 +100,14 @@ fun SetupCard(
                 modifier = Modifier
                     .size(44.dp)
                     .background(
-                        TwedTheme.colors.e1,
+                        MossicTheme.colors.e1,
                         CircleShape
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 if (iconAsFlag) {
-                    // Modo bandera: icono ocupa los 44dp completos del círculo,
-                    // con clip circular y sin tint (preserva colores originales).
+                    // Flag mode: the icon fills the full 44dp of the circle,
+                    // with a circular clip and no tint (preserves original colors).
                     Icon(
                         painter = painterResource(icon),
                         contentDescription = null,
@@ -118,11 +117,11 @@ fun SetupCard(
                             .clip(CircleShape)
                     )
                 } else {
-                    // Modo estándar: icono de 22dp con tint inverseOnSurface.
+                    // Standard mode: 22dp icon with the icon.active.e1 tint.
                     Icon(
                         painter = painterResource(icon),
                         contentDescription = null,
-                        tint = TwedTheme.colors.icon.active.e1,
+                        tint = MossicTheme.colors.icon.active.e1,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -134,19 +133,19 @@ fun SetupCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = TwedTheme.colors.text.primary
+                    color = MossicTheme.colors.text.primary
                 )
                 if (body != null) {
                     Text(
                         text = body,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TwedTheme.colors.text.secondary
+                        color = MossicTheme.colors.text.secondary
                     )
                 }
             }
 
-            // Icono de estado del permiso con transición suave (Crossfade)
-            // entre X roja (DENIED) y check verde (GRANTED).
+            // Permission state icon with a smooth transition (Crossfade)
+            // between a red X (DENIED) and a green check (GRANTED).
             if (permissionState != null) {
                 Spacer(Modifier.width(8.dp))
                 Crossfade(
@@ -154,8 +153,8 @@ fun SetupCard(
                     animationSpec = tween(durationMillis = 200)
                 ) { state ->
                     val (iconRes, tint) = when (state) {
-                        PermissionState.GRANTED -> R.drawable.ic_check_circle_filled to TwedTheme.colors.success.fg
-                        PermissionState.DENIED -> R.drawable.ic_cancel_filled to TwedTheme.colors.error.fg
+                        PermissionState.GRANTED -> R.drawable.ic_check_circle_filled to MossicTheme.colors.success.fg
+                        PermissionState.DENIED -> R.drawable.ic_cancel_filled to MossicTheme.colors.error.fg
                     }
                     Icon(
                         painter = painterResource(iconRes),
@@ -173,8 +172,8 @@ fun SetupCard(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            color = TwedTheme.colors.surface,
-            contentColor = TwedTheme.colors.text.primary,
+            color = MossicTheme.colors.surface,
+            contentColor = MossicTheme.colors.text.primary,
             border = border,
             content = content
         )
@@ -182,8 +181,8 @@ fun SetupCard(
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            color = TwedTheme.colors.surface,
-            contentColor = TwedTheme.colors.text.primary,
+            color = MossicTheme.colors.surface,
+            contentColor = MossicTheme.colors.text.primary,
             border = border,
             content = content
         )

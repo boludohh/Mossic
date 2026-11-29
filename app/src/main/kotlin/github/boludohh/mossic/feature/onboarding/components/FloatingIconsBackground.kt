@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.onboarding.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -29,27 +29,27 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Recursos de iconos disponibles para el fondo flotante.
- * 5 iconos únicos relacionados con música/sonido, cada uno aparece
- * una sola vez en la pantalla (no se repiten).
+ * Icon resources available for the floating background.
+ * 5 unique music/sound-related icons; each one appears only once
+ * on the screen (no repeats).
  */
 private val floatingIconResources = listOf(
-    R.drawable.ic_album_filled,        // disco de vinilo
-    R.drawable.ic_music_note2,        // doble nota musical
-    R.drawable.ic_earbud2_filled,  // audífonos
-    R.drawable.ic_equalizer,   // barras de ecualizador
-    R.drawable.ic_headphones_filled      // headset/diadema
+    R.drawable.ic_album_filled,        // vinyl record
+    R.drawable.ic_music_note2,        // double music note
+    R.drawable.ic_earbud2_filled,  // earbuds
+    R.drawable.ic_equalizer,   // equalizer bars
+    R.drawable.ic_headphones_filled      // headset
 )
 
 /**
- * Especificación de un icono flotante individual.
+ * Specification of a single floating icon.
  *
- * [xFraction] y [yFraction] son valores normalizados 0..1 que
- * representan la posición relativa dentro del contenedor padre.
- * [phaseOffsetX] y [phaseOffsetY] son desfasajes de fase para
- * que cada icono tenga su propio ritmo dentro de la animación
- * global compartida. [frequencyMultiplierX] y [frequencyMultiplierY]
- * varían la velocidad para evitar sincronización visual.
+ * [xFraction] and [yFraction] are normalized 0..1 values that
+ * represent the relative position inside the parent container.
+ * [phaseOffsetX] and [phaseOffsetY] are phase offsets so that each
+ * icon has its own rhythm within the shared global animation.
+ * [frequencyMultiplierX] and [frequencyMultiplierY] vary the speed
+ * to avoid visual synchronization.
  */
 private data class FloatingIconSpec(
     val iconRes: Int,
@@ -64,7 +64,7 @@ private data class FloatingIconSpec(
     val frequencyMultiplierY: Float
 )
 
-/** Tamaño de los iconos gigantes (80-120dp). */
+/** Size of the giant icons (80-120dp). */
 private const val MIN_ICON_SIZE_DP = 80f
 private const val MAX_ICON_SIZE_DP = 120f
 private const val MIN_ALPHA = 0.12f
@@ -75,48 +75,48 @@ private const val FLOAT_AMPLITUDE_DP = 8f
 private const val MIN_GAP_DP = 40f
 
 /**
- * Posiciones predefinidas para los 5 iconos gigantes.
- * Distribuidas estratégicamente por la pantalla para evitar el centro
- * (donde va el contenido principal) y cubrir esquinas y laterales.
+ * Predefined positions for the 5 giant icons.
+ * Strategically distributed across the screen to avoid the center
+ * (where the main content goes) and cover the corners and sides.
  */
 private val predefinedPositions = listOf(
-    0.15f to 0.18f,  // superior-izquierda
-    0.85f to 0.25f,  // superior-derecha
-    0.20f to 0.75f,  // inferior-izquierda
-    0.80f to 0.82f,  // inferior-derecha
-    0.50f to 0.50f   // centro (detrás del contenido)
+    0.15f to 0.18f,  // top-left
+    0.85f to 0.25f,  // top-right
+    0.20f to 0.75f,  // bottom-left
+    0.80f to 0.82f,  // bottom-right
+    0.50f to 0.50f   // center (behind the content)
 )
 
 /**
- * Semilla fija para el generador aleatorio.
- * Garantiza que las rotaciones, tamaños y fases sean consistentes
- * cada vez que se entra a la pantalla de bienvenida.
+ * Fixed seed for the random generator.
+ * Guarantees that rotations, sizes and phases are consistent
+ * every time the welcome screen is entered.
  */
 private const val RANDOM_SEED = 42L
 
 /**
- * Fondo con iconos flotantes para la pantalla de bienvenida.
+ * Floating-icon background for the welcome screen.
  *
- * Comportamiento:
- * - Coloca exactamente 5 iconos gigantes (80-120dp) distribuidos por
- *   la pantalla en posiciones predefinidas (esquinas y centro).
- * - Cada icono aparece una sola vez (no se repiten).
- * - Animación sutil e infinita de flotación (vaivén de ±8dp).
- * - Todos los iconos usan el color custom floatingIcon del tema
- *   activo (TwedTheme.colors.icon.deco), adaptándose automáticamente
- *   a los 3 temas.
- * - Las posiciones son fijas pero la rotación, tamaño y fase de
- *   animación son aleatorios dentro de rangos definidos.
+ * Behavior:
+ * - Places exactly 5 giant icons (80-120dp) distributed across the
+ *   screen at predefined positions (corners and center).
+ * - Each icon appears only once (no repeats).
+ * - Subtle infinite floating animation (±8dp sway).
+ * - All icons use the custom floatingIcon color of the active theme
+ *   (MossicTheme.colors.icon.deco), automatically adapting to the
+ *   3 themes.
+ * - Positions are fixed, but rotation, size and animation phase are
+ *   random within defined ranges.
  *
- * **Optimización: un solo `infiniteTransition` compartido**.
- * Un único `rememberInfiniteTransition` genera una fase global, y
- * cada icono deriva su desplazamiento aplicando su propia fase y
- * frecuencia. Solo hay 1 animación en el reloj de Compose en vez
- * de 10 animaciones independientes.
+ * **Optimization: a single shared `infiniteTransition`**.
+ * One `rememberInfiniteTransition` generates a global phase, and each
+ * icon derives its offset by applying its own phase and frequency.
+ * There is only 1 animation on Compose's clock instead of 10
+ * independent animations.
  */
 @Composable
 fun FloatingIconsBackground(modifier: Modifier = Modifier) {
-    val floatingIconColor = TwedTheme.colors.icon.deco.bg
+    val floatingIconColor = MossicTheme.colors.icon.deco.bg
     val density = LocalDensity.current
 
     val specs = remember {
@@ -125,7 +125,7 @@ fun FloatingIconsBackground(modifier: Modifier = Modifier) {
 
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    // ÚNICA animación infinita para todo el fondo
+    // SINGLE infinite animation for the whole background
     val infiniteTransition = rememberInfiniteTransition(label = "floatingGlobal")
     val globalPhase by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -161,9 +161,9 @@ fun FloatingIconsBackground(modifier: Modifier = Modifier) {
 }
 
 /**
- * Icono flotante individual con desplazamiento derivado de la fase
- * global compartida. Cada icono aplica su propia fase y frecuencia
- * para tener un movimiento independiente.
+ * Individual floating icon with an offset derived from the shared
+ * global phase. Each icon applies its own phase and frequency to get
+ * an independent movement.
  */
 @Composable
 private fun StaticFloatingIcon(
@@ -199,8 +199,8 @@ private fun StaticFloatingIcon(
 }
 
 /**
- * Genera los 5 iconos flotantes con posiciones predefinidas pero
- * rotaciones, tamaños y fases aleatorios.
+ * Generates the 5 floating icons with predefined positions but
+ * random rotations, sizes and phases.
  */
 private fun generateFixedIcons(random: Random): List<FloatingIconSpec> {
     val specs = mutableListOf<FloatingIconSpec>()

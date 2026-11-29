@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.playlist
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,31 +38,31 @@ import github.boludohh.mossic.core.designsystem.theme.screenTitle
 import github.boludohh.mossic.core.designsystem.components.PlaylistRow
 import androidx.lifecycle.viewmodel.compose.viewModel
 /**
- * Pantalla de listas de reproducción de TwedMusic.
+ * Playlists screen of Mossic.
  *
- * Muestra las playlists creadas por el usuario ordenadas por fecha de
- * creación descendente (más recientes primero), con el nombre y el
- * contador de canciones en cada fila. El header (título + conteo)
- * forma parte del scroll junto con las filas.
+ * Shows the playlists created by the user sorted by creation date
+ * descending (most recent first), with the name and the song counter
+ * in each row. The header (title + count) is part of the scroll along
+ * with the rows.
  *
- * **Cascarón conectado**: esta pantalla ya consume el Flow reactivo
- * de [PlaylistRepository.playlists] mediante [collectAsState]. El
- * pulido visual (iconos personalizados, botón "Crear playlist",
- * diálogos de creación/edición, pantalla de detalle de playlist con
- * canciones) se implementará en la fase de UI posterior.
+ * **Connected shell**: this screen already consumes the reactive Flow
+ * of [PlaylistRepository.playlists] via [collectAsState]. The visual
+ * polish (custom icons, "Create playlist" button, creation/edition
+ * dialogs, playlist detail screen with songs) will be implemented in
+ * the later UI phase.
  *
- * **Efecto fade superior condicional**: idéntico al de TracksScreen y
- * ArtistsScreen; solo se dibuja cuando hay scroll activo.
+ * **Conditional top fade effect**: identical to TracksScreen and
+ * ArtistsScreen; only drawn when there is active scroll.
  *
- * **Estado vacío**: si el usuario no ha creado ninguna playlist, se
- * muestra el string [R.string.playlist_empty_state] centrado.
+ * **Empty state**: if the user has not created any playlist, the string
+ * [R.string.playlist_empty_state] is shown centered.
  *
- * **Geometría óptica idéntica a TracksScreen y ArtistsScreen**: los
- * paddings del header (start=24dp, top=8dp, end=15dp) y las separaciones
- * (8dp título/conteo, 24dp conteo/primera fila) coinciden con las
- * otras pestañas, garantizando alineación visual consistente.
+ * **Optical geometry identical to TracksScreen and ArtistsScreen**: the
+ * header paddings (start=24dp, top=8dp, end=15dp) and separations
+ * (8dp title/count, 24dp count/first row) match the other tabs,
+ * guaranteeing consistent visual alignment.
  *
- * @param modifier Modificador de Compose opcional.
+ * @param modifier Optional Compose modifier.
  */
 @Composable
 fun PlaylistScreen(
@@ -70,9 +70,9 @@ fun PlaylistScreen(
     viewModel: PlaylistViewModel = viewModel()
 ) {
     val playlists by viewModel.playlists.collectAsState()
-    val screenTitleColor = TwedTheme.colors.text.primary
-    val tracksCountTextColor = TwedTheme.colors.text.secondary
-    val backgroundColor = TwedTheme.colors.bg
+    val screenTitleColor = MossicTheme.colors.text.primary
+    val tracksCountTextColor = MossicTheme.colors.text.secondary
+    val backgroundColor = MossicTheme.colors.bg
     val listState = rememberLazyListState()
 
     Column(
@@ -81,13 +81,13 @@ fun PlaylistScreen(
             .background(backgroundColor)
     ) {
         if (playlists.isEmpty()) {
-            // Estado vacío: título + mensaje centrado
+            // Empty state: title + centered message
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 24.dp)
             ) {
-                // Header fijo (no scrolleable porque no hay contenido)
+                // Fixed header (not scrollable because there is no content)
                 Text(
                     text = stringResource(R.string.playlist_screen_placeholder),
                     style = screenTitle(),
@@ -102,7 +102,7 @@ fun PlaylistScreen(
                     textAlign = TextAlign.Start,
                     modifier = Modifier.padding(top = 8.dp)
                 )
-                // Mensaje de estado vacío centrado en el espacio restante
+                // Empty state message centered in the remaining space
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -116,7 +116,7 @@ fun PlaylistScreen(
                 }
             }
         } else {
-            // Hay playlists: LazyColumn con fade condicional
+            // There are playlists: LazyColumn with conditional fade
             LazyColumn(
                 state = listState,
                 modifier = Modifier

@@ -35,17 +35,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import github.boludohh.mossic.R
 import github.boludohh.mossic.core.database.TotalStats
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 
 private val PanelCorner = 16.dp
 private val CircleSize = 44.dp
 private val IconSize = 22.dp
-/** Mismo grosor que BottomPanelTopBorder en MainScreen. */
+/** Same thickness as BottomPanelTopBorder in MainScreen. */
 private val DecoBorderWidth = 1.dp
 
 /**
- * Panel "Tu actividad": superficie con borde Path+Stroke (como el panel nav).
- * Los círculos de iconos no llevan borde.
+ * "Your activity" panel: surface with a Path+Stroke border (like the
+ * nav panel). The icon circles have no border.
  */
 @Composable
 fun StatsPanel(
@@ -56,8 +56,8 @@ fun StatsPanel(
     timeLabel: String,
     modifier: Modifier = Modifier
 ) {
-    val panelColor = TwedTheme.colors.surface
-    val borderColor = TwedTheme.colors.border.deco.surface
+    val panelColor = MossicTheme.colors.surface
+    val borderColor = MossicTheme.colors.border.deco.surface
     val shape = RoundedCornerShape(PanelCorner)
 
     Row(
@@ -125,9 +125,9 @@ private fun StatItem(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val circleColor = TwedTheme.colors.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val circleColor = MossicTheme.colors.e1
 
     Column(
         modifier = modifier,

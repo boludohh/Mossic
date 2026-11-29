@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.home.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,12 +32,12 @@ import github.boludohh.mossic.R
 import java.io.File
 
 /**
- * Card de playlist con mosaico 2x2 de carátulas + título + contador.
+ * Playlist card with a 2x2 mosaic of covers + title + counter.
  *
- * @param title Nombre de la playlist.
- * @param countText Texto formateado (ej. "32 canciones").
- * @param coverFiles Lista de hasta 4 archivos de carátula para el mosaico.
- * @param onClick Callback al tocar la card.
+ * @param title Playlist name.
+ * @param countText Formatted text (e.g. "32 songs").
+ * @param coverFiles List of up to 4 cover files for the mosaic.
+ * @param onClick Callback when the card is tapped.
  */
 @Composable
 fun PlaylistCard(
@@ -47,11 +47,11 @@ fun PlaylistCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
-    val surfaceL1 = TwedTheme.colors.surface
-    val surfaceL2 = TwedTheme.colors.e1
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val placeholderIconColor = TwedTheme.colors.icon.deco.e1
+    val surfaceL1 = MossicTheme.colors.surface
+    val surfaceL2 = MossicTheme.colors.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val placeholderIconColor = MossicTheme.colors.icon.deco.e1
 
     Column(
         modifier = modifier
@@ -62,7 +62,7 @@ fun PlaylistCard(
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Mosaico 2x2
+        // 2x2 mosaic
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -70,11 +70,11 @@ fun PlaylistCard(
                 .clip(RoundedCornerShape(10.dp))
                 .background(surfaceL2)
         ) {
-            // Verificar si hay al menos una carátula
+            // Check if there is at least one cover
             val hasAnyCover = coverFiles.any { it != null }
 
             if (!hasAnyCover) {
-                // Placeholder centrado
+                // Centered placeholder
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -87,7 +87,7 @@ fun PlaylistCard(
                     )
                 }
             } else {
-                // Grid 2x2 de carátulas
+                // 2x2 grid of covers
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -122,7 +122,7 @@ fun PlaylistCard(
             }
         }
 
-        // Título
+        // Title
         Text(
             text = title,
             style = MaterialTheme.typography.bodySmall,
@@ -132,7 +132,7 @@ fun PlaylistCard(
             overflow = TextOverflow.Ellipsis
         )
 
-        // Contador
+        // Counter
         Text(
             text = countText,
             style = MaterialTheme.typography.labelSmall,
@@ -145,15 +145,15 @@ fun PlaylistCard(
 }
 
 /**
- * Celda individual del mosaico 2x2 de una playlist.
- * Muestra la carátula o un fondo L2 si no hay carátula.
+ * Individual cell of the playlist's 2x2 mosaic.
+ * Shows the cover or an L2 background if there is no cover.
  */
 @Composable
 private fun MosaicCell(
     coverFile: File?,
     modifier: Modifier = Modifier
 ) {
-    val surfaceL2 = TwedTheme.colors.e1
+    val surfaceL2 = MossicTheme.colors.e1
 
     Box(
         modifier = modifier

@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.main
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -57,12 +57,12 @@ private val BottomPanelTopBorder = 1.dp
 private val PanelAnimMs = 420
 
 /**
- * Pantalla principal de TwedMusic.
+ * Main screen of Mossic.
  *
- * El panel inferior unificado **se estira** hasta Now Playing:
- * - Misma Surface: altura, esquinas y color animan juntos.
- * - Mini + nav se desvanecen; el contenido de Now Playing aparece.
- * - No es un overlay aparte: es el panel que crece (como en el video de referencia).
+ * The unified bottom panel **stretches** up to Now Playing:
+ * - Same Surface: height, corners and color animate together.
+ * - Mini + nav fade out; Now Playing content appears.
+ * - It's not a separate overlay: it's the panel that grows (as in the reference video).
  */
 @Composable
 fun MainScreen(
@@ -73,9 +73,9 @@ fun MainScreen(
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
 
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
-    val panelBorderColor = TwedTheme.colors.border.deco.surface
-    val surfaceVariant = TwedTheme.colors.surface
-    val backgroundColor = TwedTheme.colors.bg
+    val panelBorderColor = MossicTheme.colors.border.deco.surface
+    val surfaceVariant = MossicTheme.colors.surface
+    val backgroundColor = MossicTheme.colors.bg
 
     LaunchedEffect(playerState.isVisible) {
         if (!playerState.isVisible) isNowPlayingOpen = false
@@ -111,7 +111,7 @@ fun MainScreen(
             label = "panelCorner"
         )
 
-        // Padding de la lista: siempre el colapsado para que el panel crezca encima
+        // List padding: always the collapsed one so the panel grows on top
         val listBottomPadding = collapsedHeight
 
         AnimatedContent(
@@ -148,7 +148,7 @@ fun MainScreen(
             )
         }
 
-        // Panel único que se estira
+        // Single panel that stretches
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -156,7 +156,7 @@ fun MainScreen(
                 .height(animatedHeight)
                 .drawWithContent {
                     drawContent()
-                    // Borde superior solo mientras no está a pantalla completa
+                    // Top border only while not full screen
                     if (expandFraction < 0.92f) {
                         val stroke = BottomPanelTopBorder.toPx()
                         val corner = cornerRadius.toPx().coerceAtLeast(0.1f)
@@ -192,7 +192,7 @@ fun MainScreen(
                 topStart = cornerRadius,
                 topEnd = cornerRadius
             ),
-            // surfaceVariant → background (#000 en oscuro) al expandir
+            // surfaceVariant → background (#000 in dark) when expanding
             color = androidx.compose.ui.graphics.lerp(
                 surfaceVariant,
                 backgroundColor,
@@ -200,7 +200,7 @@ fun MainScreen(
             )
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Capa colapsada: mini + nav (se desvanece al subir)
+                // Collapsed layer: mini + nav (fades when going up)
                 if (expandFraction < 0.99f) {
                     Column(
                         modifier = Modifier
@@ -238,7 +238,7 @@ fun MainScreen(
                     }
                 }
 
-                // Capa expandida: Now Playing (aparece con el estirado)
+                // Expanded layer: Now Playing (appears with the stretch)
                 if (expandFraction > 0.02f && playerState.isVisible) {
                     NowPlayingScreen(
                         state = playerState,

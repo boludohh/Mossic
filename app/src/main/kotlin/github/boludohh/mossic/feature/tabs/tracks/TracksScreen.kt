@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.tracks
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,66 +25,64 @@ import github.boludohh.mossic.core.designsystem.components.TrackRow
 import github.boludohh.mossic.core.designsystem.theme.screenTitle
 import androidx.lifecycle.viewmodel.compose.viewModel
 /**
- * Pantalla de pistas de TwedMusic.
+ * Tracks screen of Mossic.
  *
- * Muestra la lista completa de canciones escaneadas ordenadas por fecha
- * de agregada descendente (las más recientes primero). Al tocar una
- * canción inicia la reproducción vía [PlaybackController] conectado al
- * PlaybackService, construyendo la cola con queueId QUEUE_TRACKS_BY_DATE
- * para que el orden de reproducción respete el orden visual.
+ * Shows the full list of scanned songs sorted by date added descending
+ * (most recent first). Tapping a song starts playback via
+ * [PlaybackController] connected to the PlaybackService, building the
+ * queue with queueId QUEUE_TRACKS_BY_DATE so that the playback order
+ * respects the visual order.
  *
- * **Indicador de pista actual**: cada [TrackRow] recibe un booleano
- * [TrackRow.isCurrentTrack] que indica si esa canción es la que está
- * sonando ahora en el reproductor. El indicador se actualiza en tiempo
- * real mediante el Flow `currentMediaId` de [PlaybackController],
- * respondiendo a cambios de pista desde cualquier fuente (taps en otras
- * filas, transiciones automáticas, controles externos).
+ * **Current track indicator**: each [TrackRow] receives a boolean
+ * [TrackRow.isCurrentTrack] that indicates whether that song is the one
+ * currently playing. The indicator updates in real time through the
+ * `currentMediaId` Flow of [PlaybackController], responding to track
+ * changes from any source (taps on other rows, automatic transitions,
+ * external controls).
  *
- * **Efecto fade superior condicional**: se dibuja un gradiente vertical
- * en el tope del área de scroll (de color de fondo opaco a transparente
- * hacia abajo), pero SOLO cuando el usuario hace scroll. En reposo
- * (lista arriba, sin scroll) el fade está apagado (alfa 0), por lo que
- * no afecta al texto de conteo ni a la primera pista. Apenas se detecta
- * scroll, el fade se enciende progresivamente (0 → 1) hasta alcanzar
- * su intensidad máxima tras 48dp de recorrido. Permanece activo mientras
- * el usuario esté dentro de la lista, y se apaga automáticamente al
- * volver al inicio (primera pista visible con offset 0). El viewport
- * del scroll comienza en 43dp bajo la barra de estado (base de glifos
- * 35dp + 8dp de respiro, definido en MainScreen), por lo que ningún
- * contenido pasa detrás de los iconos.
+ * **Conditional top fade effect**: a vertical gradient is drawn at the
+ * top of the scroll area (from opaque background color to transparent
+ * downwards), but ONLY when the user scrolls. At rest (list at the top,
+ * no scroll) the fade is off (alpha 0), so it does not affect the count
+ * text or the first track. As soon as scroll is detected, the fade
+ * turns on progressively (0 → 1) until it reaches its maximum intensity
+ * after 48dp of travel. It stays active while the user is inside the
+ * list, and turns off automatically when returning to the top (first
+ * track visible with offset 0). The scroll viewport starts 43dp below
+ * the status bar (35dp glyph base + 8dp of breathing room, defined in
+ * MainScreen), so no content passes behind the icons.
  *
- * **Título, conteo y filas de pistas dentro del scroll**: los tres
- * forman parte del LazyColumn, por lo que suben juntos con las
- * canciones al hacer scroll. Los iconos de la barra superior
- * (TopActionBar) permanecen fijos en MainScreen.
+ * **Title, count and track rows inside the scroll**: all three are part
+ * of the LazyColumn, so they scroll up together with the songs. The top
+ * bar icons (TopActionBar) remain fixed in MainScreen.
  *
- * **Carátulas vía Coil**: cada fila ([TrackRow]) muestra la carátula
- * que TagLib extrajo durante el escaneo y que [github.boludohh.mossic.core.data.repository.CoverRepository]
- * guardó en disco. Si una canción no tiene carátula, se muestra un
- * placeholder con icono de nota musical. Las carátulas nunca se cruzan
- * entre canciones gracias al key estable del LazyColumn y al cacheo de
- * Coil por ruta de archivo.
+ * **Covers via Coil**: each row ([TrackRow]) shows the cover that TagLib
+ * extracted during the scan and that
+ * [github.boludohh.mossic.core.data.repository.CoverRepository] saved to
+ * disk. If a song has no cover, a placeholder with a music note icon is
+ * shown. Covers never get mixed between songs thanks to the stable key
+ * of the LazyColumn and Coil's caching by file path.
  *
- * **Estado en el ViewModel**. La lista ordenada, la pista actual y la
- * reproducción vienen de [TracksViewModel]. El CoverRepository es el
- * singleton de Hilt, compartido con el servicio de reproducción.
+ * **State in the ViewModel**. The sorted list, the current track and
+ * playback come from [TracksViewModel]. The CoverRepository is the Hilt
+ * singleton, shared with the playback service.
  *
- * **Esta pantalla no realiza extracción de portadas.**
- * La extracción ya se hizo durante el escaneo en [AudioRepository].
+ * **This screen does not perform cover extraction.**
+ * Extraction already happened during the scan in [AudioRepository].
  */
 @Composable
 fun TracksScreen(
     modifier: Modifier = Modifier,
     viewModel: TracksViewModel = viewModel()
 ) {
-    // Canciones ya ordenadas por fecha de agregada (más recientes primero)
+    // Songs already sorted by date added (most recent first)
     val sortedSongs by viewModel.songs.collectAsState()
-    val screenTitleColor = TwedTheme.colors.text.primary
-    val tracksCountTextColor = TwedTheme.colors.text.secondary
-    val backgroundColor = TwedTheme.colors.bg
+    val screenTitleColor = MossicTheme.colors.text.primary
+    val tracksCountTextColor = MossicTheme.colors.text.secondary
+    val backgroundColor = MossicTheme.colors.bg
     val listState = rememberLazyListState()
 
-    // Flow reactivo del controller: mediaId de la pista actualmente en reproducción
+    // Reactive Flow from the controller: mediaId of the track currently playing
     val currentPlayingMediaId by viewModel.currentMediaId.collectAsState()
 
     Column(
@@ -97,24 +95,24 @@ fun TracksScreen(
             modifier = Modifier
                 .fillMaxSize()
         ) {
-            // Header con título de pestaña y conteo de pistas como primer item del scroll.
-            // Suben juntos con las canciones al hacer scroll.
-            // Geometría óptica (bajo la barra de estado):
-            // - Base de iconos: 35dp
-            // - Título: 35 + 20 = 55dp (compensando ~4dp de leading de fuente 36sp)
-            // - Viewport del scroll: 43dp (definido en MainScreen)
-            // - Padding top del título: 51dp (43 viewport + 8 inset; MainScreen top=0) (compensación óptica)
-            // - Conteo: 8dp debajo del título
-            // - Lista: 24dp debajo del conteo
-            // - start = 24dp: alineado con el glifo del icono de menú
-            //   (15dp del Row + 9dp de centrado del glifo de 26dp en área de 44dp)
+            // Header with tab title and track count as the first scroll item.
+            // They scroll up together with the songs.
+            // Optical geometry (below the status bar):
+            // - Icon base: 35dp
+            // - Title: 35 + 20 = 55dp (compensating ~4dp of leading of the 36sp font)
+            // - Scroll viewport: 43dp (defined in MainScreen)
+            // - Title top padding: 51dp (43 viewport + 8 inset; MainScreen top=0) (optical compensation)
+            // - Count: 8dp below the title
+            // - List: 24dp below the count
+            // - start = 24dp: aligned with the menu icon glyph
+            //   (15dp of the Row + 9dp of centering of the 26dp glyph in a 44dp area)
             item(key = "tracks_header") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 24.dp, top = 51.dp, end = 15.dp)
                 ) {
-                    // Título de pestaña
+                    // Tab title
                     Text(
                         text = stringResource(R.string.tracks_screen_placeholder),
                         style = screenTitle(),
@@ -122,7 +120,7 @@ fun TracksScreen(
                         textAlign = TextAlign.Start
                     )
 
-                    // Conteo de pistas (8dp debajo del título)
+                    // Track count (8dp below the title)
                     Text(
                         text = stringResource(R.string.main_songs_count, sortedSongs.size),
                         style = MaterialTheme.typography.bodyLarge,
@@ -133,23 +131,23 @@ fun TracksScreen(
                 }
             }
 
-            // Lista de pistas con contenedores individuales y carátulas vía Coil.
-            // key = song.id garantiza identidad estable de cada fila, evitando
-            // que Coil mezcle carátulas al reciclar filas durante el scroll.
+            // Track list with individual containers and covers via Coil.
+            // key = song.id guarantees a stable identity for each row, preventing
+            // Coil from mixing covers when recycling rows during scroll.
             itemsIndexed(
                 items = sortedSongs,
                 key = { _, song -> song.id }
             ) { _, song ->
-                // Archivo de portada en disco (síncrono, sin extracción bajo demanda).
-                // null si la canción no tiene portada extraída por TagLib.
-                // Ahora usa el caché de coverFile() de CoverRepository para evitar
-                // stats de disco repetidos al recomponer filas visibles.
+                // Cover file on disk (synchronous, no on-demand extraction).
+                // null if the song has no cover extracted by TagLib.
+                // Now uses the coverFile() cache of CoverRepository to avoid
+                // repeated disk stats when recomposing visible rows.
                 val coverFile = remember(song.path) {
                     viewModel.coverFile(song.path)
                 }
 
-                // ¿Esta canción es la que está sonando ahora?
-                // Comparación por mediaId (estable, no depende del orden visual).
+                // Is this song the one currently playing?
+                // Comparison by mediaId (stable, does not depend on the visual order).
                 val isCurrentTrack = song.id.toString() == currentPlayingMediaId
 
                 TrackRow(
@@ -158,9 +156,9 @@ fun TracksScreen(
                     isCurrentTrack = isCurrentTrack,
                     onClick = { viewModel.onSongClick(song) },
                     onMoreClick = {
-                        // TODO: futuro menú de opciones de la pista
-                        // (añadir a playlist, compartir, detalles, etc.).
-                        // Por ahora el icono es solo visual.
+                        // TODO: future track options menu
+                        // (add to playlist, share, details, etc.).
+                        // For now the icon is only visual.
                     }
                 )
             }

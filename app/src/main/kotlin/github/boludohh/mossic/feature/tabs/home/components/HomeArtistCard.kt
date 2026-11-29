@@ -32,10 +32,10 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size
 import github.boludohh.mossic.R
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import java.io.File
 
-/** Mismo grosor que BottomPanelTopBorder en MainScreen. */
+/** Same thickness as BottomPanelTopBorder in MainScreen. */
 private val DecoBorderWidth = 1.dp
 
 @Composable
@@ -45,10 +45,10 @@ fun HomeArtistCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
-    val fillColor = TwedTheme.colors.e1
-    val titleColor = TwedTheme.colors.text.primary
-    val placeholderIconColor = TwedTheme.colors.icon.deco.e1
-    val borderColor = TwedTheme.colors.border.deco.e1
+    val fillColor = MossicTheme.colors.e1
+    val titleColor = MossicTheme.colors.text.primary
+    val placeholderIconColor = MossicTheme.colors.icon.deco.e1
+    val borderColor = MossicTheme.colors.border.deco.e1
 
     Column(
         modifier = modifier

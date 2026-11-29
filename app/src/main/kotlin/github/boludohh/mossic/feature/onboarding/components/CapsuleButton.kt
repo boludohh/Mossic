@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.onboarding.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,20 +23,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import github.boludohh.mossic.R
+
 /**
- * Cápsula reutilizable de la Splash (Comenzar / Finalizar).
+ * Reusable Splash capsule (Start / Finish).
  *
- * - [filled] = true: cápsula sólida con fondo surface (capa 1
- *   en los 3 temas), texto y flecha en text.primary,
- *   y un círculo interno con TwedTheme.colors.e1 (capa 2, superficie
- *   elevada nivel 2 según el documento de colores). Incluye un ícono
- *   circular con flecha al final del texto.
- * - [filled] = false: cápsula con borde, para acciones secundarias.
+ * - [filled] = true: solid capsule with surface background (layer 1
+ *   in all 3 themes), text and arrow in text.primary, and an inner
+ *   circle with MossicTheme.colors.e1 (layer 2, elevated surface
+ *   level 2 according to the color document). Includes a circular
+ *   icon with arrow at the end of the text.
+ * - [filled] = false: capsule with border, for secondary actions.
  *
- * Todos los colores provienen de slots semánticos del tema o de los
- * nuevos CompositionLocals (TwedTheme.colors.e1), por lo que el botón se
- * adapta automáticamente a los tres temas sin necesidad de lógica
- * condicional por ThemeMode.
+ * All colors come from theme semantic slots or the new
+ * CompositionLocals (MossicTheme.colors.e1), so the button
+ * automatically adapts to the three themes without needing
+ * conditional logic by ThemeMode.
  */
 @Composable
 fun CapsuleButton(
@@ -46,16 +47,16 @@ fun CapsuleButton(
     filled: Boolean = true
 ) {
     val capsuleColor = if (filled) {
-        TwedTheme.colors.surface
+        MossicTheme.colors.surface
     } else {
         Color.Transparent
     }
     val contentColor = if (filled) {
-        TwedTheme.colors.text.primary
+        MossicTheme.colors.text.primary
     } else {
-        TwedTheme.colors.text.primary
+        MossicTheme.colors.text.primary
     }
-    val circleBgColor = TwedTheme.colors.e1
+    val circleBgColor = MossicTheme.colors.e1
 
     Surface(
         onClick = onClick,
@@ -66,7 +67,7 @@ fun CapsuleButton(
         border = if (filled) {
             null
         } else {
-            BorderStroke(1.dp, TwedTheme.colors.border.deco.bg)
+            BorderStroke(1.dp, MossicTheme.colors.border.deco.bg)
         }
     ) {
         Row(

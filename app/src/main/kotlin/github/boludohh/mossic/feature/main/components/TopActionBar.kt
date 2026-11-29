@@ -32,25 +32,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import github.boludohh.mossic.R
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 
-/** Diámetro del círculo de menú y altura de la píldora derecha. */
+/** Diameter of the menu circle and height of the right pill. */
 private val ControlSize = 40.dp
 
-/** Tamaño de los glifos dentro de círculo / píldora. */
+/** Size of the glyphs inside circle / pill. */
 private val GlyphSize = 22.dp
 
-/** Mismo grosor que BottomPanelTopBorder en MainScreen. */
+/** Same thickness as BottomPanelTopBorder in MainScreen. */
 private val DecoBorderWidth = 1.dp
 
 /**
- * Barra de acción superior.
+ * Top action bar.
  *
- * - Izquierda: menú en círculo (`surface` + borde Path+Stroke).
- * - Derecha: píldora búsqueda + ajustes (mismo borde).
+ * - Left: menu in circle (`surface` + Path+Stroke border).
+ * - Right: search + settings pill (same border).
  *
- * Sin padding superior propio: el padre aplica `statusBarsPadding`.
- * Controles fijos (no van con el scroll); sin scrim/fade detrás.
+ * No own top padding: the parent applies `statusBarsPadding`.
+ * Fixed controls (don't scroll); no scrim/fade behind.
  */
 @Composable
 fun TopActionBar(
@@ -59,9 +59,9 @@ fun TopActionBar(
     onMenuClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {}
 ) {
-    val iconColor = TwedTheme.colors.icon.active.surface
-    val controlBg = TwedTheme.colors.surface
-    val borderColor = TwedTheme.colors.border.deco.surface
+    val iconColor = MossicTheme.colors.icon.active.surface
+    val controlBg = MossicTheme.colors.surface
+    val borderColor = MossicTheme.colors.border.deco.surface
 
     Row(
         modifier = modifier
@@ -70,7 +70,7 @@ fun TopActionBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Menú — círculo con borde Path+Stroke
+        // Menu — circle with Path+Stroke border
         Box(
             modifier = Modifier
                 .size(ControlSize)
@@ -92,7 +92,7 @@ fun TopActionBar(
             )
         }
 
-        // Búsqueda + ajustes — píldora con borde Path+Stroke
+        // Search + settings — pill with Path+Stroke border
         Row(
             modifier = Modifier
                 .height(ControlSize)

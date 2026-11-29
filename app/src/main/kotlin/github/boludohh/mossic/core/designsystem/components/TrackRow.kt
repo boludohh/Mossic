@@ -1,6 +1,6 @@
 package github.boludohh.mossic.core.designsystem.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,91 +40,84 @@ import github.boludohh.mossic.R
 import github.boludohh.mossic.core.model.Song
 import java.io.File
 
-/** Grosor de la barra vertical izquierda del indicador de pista actual. */
+/** Thickness of the left vertical bar for the current track indicator. */
 private val CurrentTrackAccentWidth = 3.dp
 
 /**
- * Contenedor de pista individual para listas de reproducción.
+ * Individual track row for playback lists.
  *
- * Renderiza una fila de 64dp de alto y ancho completo (de borde a
- * borde), con área táctil en toda la superficie para iniciar la
- * reproducción al tocar cualquier parte de la fila.
+ * Renders a 64dp tall full-width row (edge to edge), with touch area
+ * across the entire surface to start playback when tapping any part
+ * of the row.
  *
- * \## Composición visual
- * - **Carátula** (izquierda, 52×52dp, esquinas 8dp): cargada vía
- *   Coil desde el archivo de portada extraído por TagLib durante
- *   el escaneo. Si la canción no tiene portada, se muestra un
- *   placeholder con fondo `surfaceVariant` y el icono
- *   [R.drawable.ic_music_note_filled] centrado (26dp).
- * - **Textos** (centro): título (16sp) a 10dp del tope del
- *   contenedor, artista (13sp) 4dp debajo del título.
- *   Ambos con recorte visual con "..." si superan el límite de
- *   15dp antes del texto de duración (solo visual, nunca se
- *   modifica el dato real de la canción).
- * - **Duración** (derecha, 13sp): duración real de la pista en
- *   formato mm:ss (o h:mm:ss), centrada verticalmente.
- * - **Icono more vert** (extremo derecho): glifo de 24dp dentro de
- *   un área de toque de 44×64dp situada a 15dp del borde derecho
- *   (el mismo margen que el icono de búsqueda en TopActionBar).
- *   Centrado verticalmente por construcción: 20dp de padding
- *   óptico superior e inferior (20 + 24 + 20 = 64dp). Con callback
- *   [onMoreClick] independiente del tap de reproducción de la fila.
+ * ## Visual composition
+ * - **Cover art** (left, 52×52dp, 8dp corners): loaded via Coil from
+ *   the cover file extracted by TagLib during scanning. If the song
+ *   has no cover, a placeholder with `surfaceVariant` background and
+ *   the [R.drawable.ic_music_note_filled] icon centered (26dp) is shown.
+ * - **Texts** (center): title (16sp) at 10dp from the top of the
+ *   container, artist (13sp) 4dp below the title. Both with visual
+ *   truncation with "..." if they exceed the 15dp limit before the
+ *   duration text (visual only, the actual song data is never modified).
+ * - **Duration** (right, 13sp): actual track duration in mm:ss format
+ *   (or h:mm:ss), vertically centered.
+ * - **More vert icon** (far right): 24dp glyph inside a 44×64dp touch
+ *   area located 15dp from the right edge (same margin as the search
+ *   icon in TopActionBar). Vertically centered by construction: 20dp
+ *   optical padding top and bottom (20 + 24 + 20 = 64dp). With
+ *   independent [onMoreClick] callback from the row's playback tap.
  *
- * \## Indicador de pista actual
- * Cuando [isCurrentTrack] es true, se dibuja una barra vertical
- * izquierda de [CurrentTrackAccentWidth] (3dp) a lo alto de la fila,
- * como overlay puramente visual (no altera el layout ni desplaza
- * carátula o textos). El color proviene de
- * [TwedTheme.colors.border.active] (máximo contraste del
- * tema activo). El contenedor real NO se modifica: sigue siendo
- * 64dp de alto y ancho completo. El indicador se actualiza de forma
- * reactiva según el estado del reproductor (no según taps del
- * usuario), por lo que tocar repetidamente la misma pista no causa
- * parpadeo.
+ * ## Current track indicator
+ * When [isCurrentTrack] is true, a left vertical bar of
+ * [CurrentTrackAccentWidth] (3dp) is drawn along the full height of
+ * the row, as a purely visual overlay (does not alter the layout or
+ * displace cover art or texts). The color comes from
+ * [MossicTheme.colors.border.active] (maximum contrast of the active
+ * theme). The actual container is NOT modified: it remains 64dp tall
+ * and full-width. The indicator updates reactively according to the
+ * player state (not according to user taps), so repeatedly tapping
+ * the same track does not cause flickering.
  *
- * \## Sin ripple de Material
- * El efecto de onda (ripple) al tocar está deshabilitado en toda
- * la fila y en el botón more vert, usando `indication = null` con
- * un InteractionSource propio. El click sigue siendo funcional pero
- * sin feedback visual de toque.
+ * ## No Material ripple
+ * The ripple effect on tap is disabled across the entire row and the
+ * more vert button, using `indication = null` with a custom
+ * InteractionSource. The click remains functional but without visual
+ * touch feedback.
  *
- * \## Optimización de memoria de carátulas
- * La carátula se carga vía [ImageRequest] con tamaño fijo de 52dp
- * (convertido a píxeles según densidad de pantalla). Coil hace
- * downsampling durante el decode (inSampleSize) en vez de cargar
- * la imagen completa y escalarla, reduciendo drásticamente el pico
- * de memoria al scrollear listas largas. El resultado visual es
- * idéntico (la carátula ya se renderiza a 52×52dp).
+ * ## Cover art memory optimization
+ * The cover art is loaded via [ImageRequest] with a fixed 52dp size
+ * (converted to pixels according to screen density). Coil performs
+ * downsampling during decode (inSampleSize) instead of loading the
+ * full image and scaling it, drastically reducing the memory peak
+ * when scrolling long lists. The visual result is identical (the
+ * cover art is already rendered at 52×52dp).
  *
- * \## Separaciones ópticas
- * - Carátula al borde izquierdo: 24dp (igual que el margen del
- *   título de pestaña y conteo).
- * - Carátula a los textos: 16dp.
- * - Textos a la duración: 15dp (límite de recorte con ellipsis).
- * - Duración al glifo more vert: 16dp (6dp de separador + 10dp de
- *   centrado del glifo de 24dp dentro de su área de toque de 44dp).
- * - Título al tope del contenedor: 10dp.
- * - Separación vertical título-artista: 4dp.
- * - Separación vertical entre filas: 0dp (las filas se tocan).
+ * ## Optical separations
+ * - Cover art to left edge: 24dp (same as the tab title and count margin).
+ * - Cover art to texts: 16dp.
+ * - Texts to duration: 15dp (truncation limit with ellipsis).
+ * - Duration to more vert glyph: 16dp (6dp separator + 10dp centering
+ *   of the 24dp glyph within its 44dp touch area).
+ * - Title to container top: 10dp.
+ * - Title-artist vertical separation: 4dp.
+ * - Row-to-row vertical separation: 0dp (rows touch each other).
  *
- * \## Garantía de integridad de carátulas
- * El archivo de portada proviene de [github.boludohh.mossic.core.data.repository.CoverRepository],
- * que guarda cada portada con nombre = MD5(path de la canción) + extensión.
- * Coil cachea por ruta de archivo, y el LazyColumn que contiene estas
- * filas usa `key = song.id`, por lo que las carátulas nunca se cruzan
- * entre canciones distintas aunque el usuario haga scroll rápido.
+ * ## Cover art integrity guarantee
+ * The cover file comes from [github.boludohh.mossic.core.data.repository.CoverRepository],
+ * which saves each cover with name = MD5(song path) + extension.
+ * Coil caches by file path, and the LazyColumn containing these rows
+ * uses `key = song.id`, so cover arts never cross between different
+ * songs even when the user scrolls fast.
  *
- * @param song Canción a renderizar (modelo de dominio).
- * @param coverFile Archivo de portada en disco (null si la canción
- *                  no tiene portada extraída).
- * @param isCurrentTrack true si esta canción es la que está sonando
- *                       actualmente en el reproductor. Dibuja la
- *                       barra vertical izquierda de acento.
- * @param onClick Callback invocado al tocar cualquier parte de la fila.
- *                La lógica de reproducción vive en la pantalla padre.
- * @param onMoreClick Callback invocado al tocar el icono more vert.
- *                    Sin funcionalidad asociada todavía (futuro menú
- *                    de opciones de la pista).
+ * @param song Song to render (domain model).
+ * @param coverFile Cover file on disk (null if the song has no extracted cover).
+ * @param isCurrentTrack true if this song is currently playing in the
+ *                       player. Draws the left vertical accent bar.
+ * @param onClick Callback invoked when tapping any part of the row.
+ *                The playback logic lives in the parent screen.
+ * @param onMoreClick Callback invoked when tapping the more vert icon.
+ *                    No associated functionality yet (future track
+ *                    options menu).
  */
 @Composable
 fun TrackRow(
@@ -134,27 +127,27 @@ fun TrackRow(
     onClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val metaColor = TwedTheme.colors.text.tertiary
-    val placeholderBg = TwedTheme.colors.surface
-    val placeholderIconColor = TwedTheme.colors.icon.deco.surface
-    val currentTrackAccentColor = TwedTheme.colors.border.active.surface
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val metaColor = MossicTheme.colors.text.tertiary
+    val placeholderBg = MossicTheme.colors.surface
+    val placeholderIconColor = MossicTheme.colors.icon.deco.surface
+    val currentTrackAccentColor = MossicTheme.colors.border.active.surface
     val density = LocalDensity.current
 
-    // InteractionSource propio para deshabilitar el ripple de Material
+    // Custom InteractionSource to disable Material ripple
     val rowInteractionSource = remember { MutableInteractionSource() }
 
-    // Fondo del Row: siempre el color de fondo del tema. El indicador
-    // de pista actual es la barra vertical izquierda dibujada en
-    // drawWithContent (overlay puramente visual).
-    val rowBackground = TwedTheme.colors.bg
+    // Row background: always the theme background color. The current
+    // track indicator is the left vertical bar drawn in drawWithContent
+    // (purely visual overlay).
+    val rowBackground = MossicTheme.colors.bg
 
-    // Tamaño del thumbnail de la carátula en píxeles para Coil.
-    // Coil hace downsampling durante el decode (inSampleSize) en
-    // lugar de cargar la imagen completa, reduciendo el pico de
-    // memoria al scrollear. El resultado visual es idéntico.
-    // density.density es el float de densidad de pantalla (ej. 2.0 para xxhdpi).
+    // Thumbnail size in pixels for Coil.
+    // Coil performs downsampling during decode (inSampleSize) instead
+    // of loading the full image, reducing the memory peak when scrolling.
+    // The visual result is identical.
+    // density.density is the screen density float (e.g., 2.0 for xxhdpi).
     val thumbnailPx = (52 * density.density).toInt()
 
     Row(
@@ -162,8 +155,8 @@ fun TrackRow(
             .fillMaxWidth()
             .height(64.dp)
             .background(rowBackground)
-            // Barra vertical izquierda: indicador de pista actual.
-            // Se dibuja DESPUÉS del contenido; no desplaza layout.
+            // Left vertical bar: current track indicator.
+            // Drawn AFTER the content; does not displace layout.
             .drawWithContent {
                 drawContent()
                 if (isCurrentTrack) {
@@ -180,11 +173,11 @@ fun TrackRow(
                 indication = null,
                 onClick = onClick
             )
-            .padding(end = 15.dp) // Margen derecho del área de toque del more vert
+            .padding(end = 15.dp) // Right margin of the more vert touch area
     ) {
-        // Carátula (o placeholder si no hay portada).
-        // La carátula se centra verticalmente dentro del contenedor:
-        // (64dp - 52dp) / 2 = 6dp de padding top/bottom.
+        // Cover art (or placeholder if there is no cover).
+        // The cover art is vertically centered within the container:
+        // (64dp - 52dp) / 2 = 6dp top/bottom padding.
         Box(
             modifier = Modifier
                 .padding(start = 24.dp, top = 6.dp, bottom = 6.dp)
@@ -193,7 +186,7 @@ fun TrackRow(
                 .background(placeholderBg),
             contentAlignment = Alignment.Center
         ) {
-            // Icono placeholder (siempre dibujado debajo)
+            // Placeholder icon (always drawn underneath)
             Icon(
                 painter = painterResource(id = R.drawable.ic_music_note_filled),
                 contentDescription = null,
@@ -201,9 +194,9 @@ fun TrackRow(
                 modifier = Modifier.size(26.dp)
             )
 
-            // Carátula encima del placeholder (solo si existe).
-            // ImageRequest con tamaño fijo para que Coil haga
-            // downsampling durante el decode, reduciendo memoria.
+            // Cover art on top of the placeholder (only if it exists).
+            // ImageRequest with fixed size so Coil performs downsampling
+            // during decode, reducing memory.
             if (coverFile != null) {
                 val request = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
                     .data(coverFile)
@@ -218,10 +211,10 @@ fun TrackRow(
             }
         }
 
-        // Bloque de textos: título a 10dp del tope, artista 4dp debajo.
-        // weight(1f) limita el ancho disponible: si el título o el
-        // artista superan el límite de 15dp antes de la duración, se
-        // recortan visualmente con "..." (TextOverflow.Ellipsis).
+        // Text block: title at 10dp from the top, artist 4dp below.
+        // weight(1f) limits the available width: if the title or
+        // artist exceed the 15dp limit before the duration, they are
+        // visually truncated with "..." (TextOverflow.Ellipsis).
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -252,7 +245,7 @@ fun TrackRow(
             )
         }
 
-        // Duración real de la pista, centrada verticalmente
+        // Actual track duration, vertically centered
         Text(
             text = formatDuration(song.duration),
             style = MaterialTheme.typography.bodyMedium.copy(
@@ -264,21 +257,21 @@ fun TrackRow(
             modifier = Modifier.align(Alignment.CenterVertically)
         )
 
-        // Separador: 6dp + 10dp de centrado del glifo en su área de
-        // toque = 16dp ópticos entre la duración y el glifo more vert.
+        // Separator: 6dp + 10dp centering of the glyph in its touch
+        // area = 16dp optical between the duration and the more vert glyph.
         Spacer(modifier = Modifier.width(6.dp))
 
-        // InteractionSource propio para el more vert (sin ripple)
+        // Custom InteractionSource for more vert (no ripple)
         val moreInteractionSource = remember { MutableInteractionSource() }
 
-        // Icono more vert: área de toque de 44×64dp (toda la altura
-        // del contenedor), con padding vertical óptico de 20dp arriba
-        // y abajo para centrar el glifo de 24dp por construcción
-        // (20 + 24 + 20 = 64dp). El centro horizontal del glifo queda
-        // a 37dp del borde derecho del contenedor, alineado con el
-        // icono de búsqueda del TopActionBar. El clickable consume el
-        // evento antes de que llegue al Row, por lo que el tap en el
-        // more vert no dispara la reproducción de la fila.
+        // More vert icon: 44×64dp touch area (full container height),
+        // with 20dp optical vertical padding top and bottom to center
+        // the 24dp glyph by construction (20 + 24 + 20 = 64dp). The
+        // horizontal center of the glyph is at 37dp from the right
+        // edge of the container, aligned with the TopActionBar search
+        // icon. The clickable consumes the event before it reaches the
+        // Row, so the tap on more vert does not trigger the row's
+        // playback.
         Box(
             modifier = Modifier
                 .width(44.dp)
@@ -294,7 +287,7 @@ fun TrackRow(
             Icon(
                 painter = painterResource(id = R.drawable.ic_more_vert),
                 contentDescription = stringResource(R.string.cd_more_options),
-                tint = TwedTheme.colors.icon.inactive.bg,
+                tint = MossicTheme.colors.icon.inactive.bg,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -302,9 +295,9 @@ fun TrackRow(
 }
 
 /**
- * Formatea una duración en milisegundos como texto visual mm:ss
- * (o h:mm:ss si supera la hora). Es únicamente para presentación:
- * no modifica el dato real de la canción.
+ * Formats a duration in milliseconds as visual mm:ss text (or h:mm:ss
+ * if it exceeds one hour). It is only for presentation: it does not
+ * modify the actual song data.
  */
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = (durationMs / 1000).coerceAtLeast(0L)

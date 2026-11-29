@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.artists.components
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,49 +29,50 @@ import coil3.size.Size
 import github.boludohh.mossic.R
 import java.io.File
 
-/** Diámetro del círculo del artista (carátula vía MusicBrainz/Fanart.tv). */
+/** Diameter of the artist circle (cover via MusicBrainz/Fanart.tv). */
 private val ArtistCircleSize = 160.dp
 
-/** Tamaño del icono placeholder centrado dentro del círculo. */
+/** Size of the placeholder icon centered inside the circle. */
 private val ArtistPlaceholderIconSize = 100.dp
 
-/** Separación vertical entre el borde inferior del círculo y el nombre. */
+/** Vertical separation between the bottom edge of the circle and the name. */
 private val CircleToNameSpacing = 6.dp
 
 /**
- * Componente visual de un artista individual en el grid de la pestaña
- * de Artistas.
+ * Visual component of an individual artist in the grid of the Artists
+ * tab.
  *
- * Renderiza la carátula real del artista cuando [imageFile] existe
- * (resuelta por el pipeline MusicBrainz → Fanart.tv → Room → disco y
- * cargada con Coil), o un placeholder circular mientras tanto,
- * manteniendo exactamente las mismas dimensiones en ambos casos.
+ * Renders the real artist cover when [imageFile] exists (resolved by
+ * the MusicBrainz → Fanart.tv → Room → disk pipeline and loaded with
+ * Coil), or a circular placeholder in the meantime, keeping exactly
+ * the same dimensions in both cases.
  *
- * ## Geometría óptica
- * - Círculo: 160dp × 160dp con [CircleShape].
- * - Imagen real: recorte [ContentScale.Crop] dentro del círculo, con
- *   downsampling de Coil a 160dp en píxeles (mismo patrón de memoria
- *   que TrackRow: evita decodificar la imagen completa).
- * - Icono placeholder: 100dp centrado vertical y horizontalmente.
- * - Separación círculo → nombre: 6dp.
- * - Nombre: centrado, [MaterialTheme.typography.bodyMedium], color
- *   `onBackground`, máximo 2 líneas, padding horizontal de 8dp para
- *   que no toque los bordes de su columna.
- * - La separación vertical entre filas (12dp) NO vive aquí: la decide
- *   el grid padre mediante `verticalArrangement`, porque es una
- *   propiedad de la rejilla, no del componente.
+ * ## Optical geometry
+ * - Circle: 160dp × 160dp with [CircleShape].
+ * - Real image: [ContentScale.Crop] clipping inside the circle, with
+ *   Coil downsampling to 160dp in pixels (same memory pattern as
+ *   TrackRow: avoids decoding the full image).
+ * - Placeholder icon: 100dp centered vertically and horizontally.
+ * - Circle → name separation: 6dp.
+ * - Name: centered, [MaterialTheme.typography.bodyMedium],
+ *   `onBackground` color, maximum 2 lines, horizontal padding of 8dp
+ *   so it does not touch the edges of its column.
+ * - The vertical separation between rows (12dp) does NOT live here:
+ *   the parent grid decides it via `verticalArrangement`, because it
+ *   is a property of the grid, not of the component.
  *
- * ## Colores
- * El placeholder reutiliza los mismos colores que los placeholders de
- * carátulas de pistas: fondo `surfaceVariant` e icono con
- * [TwedTheme.colors.icon.deco], manteniendo consistencia visual
- * en ambos temas (Claro / Oscuro).
+ * ## Colors
+ * The placeholder reuses the same colors as the track cover
+ * placeholders: `surface` background and icon with
+ * [MossicTheme.colors.icon.deco], keeping visual consistency across
+ * the themes (Light / Dark / Night).
  *
- * @param artistName Nombre del artista a mostrar debajo del círculo.
- * @param imageFile Archivo de imagen en disco resuelto por
+ * @param artistName Name of the artist to show below the circle.
+ * @param imageFile Image file on disk resolved by
  *                  [github.boludohh.mossic.core.data.repository.ArtistImageRepository];
- *                  null si el artista aún no tiene imagen (placeholder).
- * @param modifier Modificador externo que aplica el padre (grid).
+ *                  null if the artist does not have an image yet
+ *                  (placeholder).
+ * @param modifier External modifier applied by the parent (grid).
  */
 @Composable
 fun ArtistCircle(
@@ -79,13 +80,13 @@ fun ArtistCircle(
     imageFile: File? = null,
     modifier: Modifier = Modifier
 ) {
-    val placeholderBg = TwedTheme.colors.surface
-    val placeholderIconColor = TwedTheme.colors.icon.deco.surface
+    val placeholderBg = MossicTheme.colors.surface
+    val placeholderIconColor = MossicTheme.colors.icon.deco.surface
     val density = LocalDensity.current
 
-    // Tamaño del thumbnail en píxeles para Coil: downsampling durante
-    // el decode (inSampleSize) en vez de decodificar la imagen completa,
-    // reduciendo el pico de memoria en grids largos.
+    // Thumbnail size in pixels for Coil: downsampling during decode
+    // (inSampleSize) instead of decoding the full image, reducing the
+    // memory peak in long grids.
     val thumbnailPx = remember(density) {
         (ArtistCircleSize.value * density.density).toInt()
     }
@@ -94,7 +95,7 @@ fun ArtistCircle(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.fillMaxWidth()
     ) {
-        // Círculo de 160dp: imagen real recortada o placeholder con icono
+        // 160dp circle: cropped real image or placeholder with icon
         Box(
             modifier = Modifier
                 .size(ArtistCircleSize)
@@ -102,7 +103,7 @@ fun ArtistCircle(
                 .background(placeholderBg),
             contentAlignment = Alignment.Center
         ) {
-            // Icono placeholder (siempre dibujado debajo)
+            // Placeholder icon (always drawn underneath)
             Icon(
                 painter = painterResource(id = R.drawable.ic_artist_filled),
                 contentDescription = null,
@@ -110,7 +111,7 @@ fun ArtistCircle(
                 modifier = Modifier.size(ArtistPlaceholderIconSize)
             )
 
-            // Carátula real encima del placeholder (solo si existe en disco)
+            // Real cover on top of the placeholder (only if it exists on disk)
             if (imageFile != null) {
                 val request = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
                     .data(imageFile)
@@ -125,14 +126,14 @@ fun ArtistCircle(
             }
         }
 
-        // Separación de 6dp entre círculo y nombre
+        // 6dp separation between circle and name
         Spacer(modifier = Modifier.size(CircleToNameSpacing))
 
-        // Nombre del artista centrado debajo del círculo
+        // Artist name centered below the circle
         Text(
             text = artistName,
             style = MaterialTheme.typography.bodyMedium,
-            color = TwedTheme.colors.text.primary,
+            color = MossicTheme.colors.text.primary,
             textAlign = TextAlign.Center,
             maxLines = 2,
             modifier = Modifier.padding(horizontal = 8.dp)

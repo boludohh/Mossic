@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.search
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,35 +31,33 @@ import github.boludohh.mossic.core.designsystem.components.PlaylistRow
 import github.boludohh.mossic.core.designsystem.components.TrackRow
 import androidx.lifecycle.viewmodel.compose.viewModel
 /**
- * Pantalla de búsqueda global de TwedMusic.
+ * Global search screen of Mossic.
  *
- * Permite buscar canciones (por título, artista o álbum) y playlists
- * (por nombre) en tiempo real con debounce de 300ms.
+ * Allows searching songs (by title, artist or album) and playlists
+ * (by name) in real time with a 300ms debounce.
  *
- * ## Comportamiento
- * - Campo de texto con debounce de 300ms: la búsqueda se ejecuta
- *   300ms después de que el usuario deja de escribir.
- * - Dos secciones de resultados:
- *   - **Canciones**: reutiliza [TrackRow] (mismo componente que
- *     TracksScreen). Al tocar una canción, se reproduce en la cola
- *     QUEUE_SEARCH (resultados de búsqueda en orden alfabético).
- *   - **Playlists**: reutiliza [PlaylistRow] (mismo componente que
- *     PlaylistScreen). Callbacks de navegación vacíos por ahora.
- * - Estado vacío cuando no hay resultados o cuando el campo está
- *   vacío (mensaje diferente en cada caso).
- * - Los resultados son reactivos: si la biblioteca cambia mientras
- *   el usuario está en esta pantalla, los resultados se actualizan
- *   automáticamente.
+ * ## Behavior
+ * - Text field with a 300ms debounce: the search runs 300ms after the
+ *   user stops typing.
+ * - Two result sections:
+ *   - **Songs**: reuses [TrackRow] (same component as TracksScreen).
+ *     Tapping a song plays it in the QUEUE_SEARCH queue (search results
+ *     in alphabetical order).
+ *   - **Playlists**: reuses [PlaylistRow] (same component as
+ *     PlaylistScreen). Navigation callbacks are empty for now.
+ * - Empty state when there are no results or when the field is empty
+ *   (different message in each case).
+ * - Results are reactive: if the library changes while the user is on
+ *   this screen, the results update automatically.
  *
- * ## Indicador de pista actual
- * Cada [TrackRow] recibe `isCurrentTrack` conectado al Flow
- * `currentMediaId` de [PlaybackController], por lo que el indicador
- * se actualiza en tiempo real incluso si la reproducción se inició
- * desde otra pantalla.
+ * ## Current track indicator
+ * Each [TrackRow] receives `isCurrentTrack` connected to the
+ * `currentMediaId` Flow of [PlaybackController], so the indicator
+ * updates in real time even if playback started from another screen.
  *
- * @param onClose Callback invocado cuando el usuario cierra la
- *                pantalla de búsqueda.
- * @param modifier Modificador de Compose opcional.
+ * @param onClose Callback invoked when the user closes the search
+ *                screen.
+ * @param modifier Optional Compose modifier.
  */
 @Composable
 fun SearchScreen(
@@ -67,13 +65,13 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = viewModel()
 ) {
-    val titleColor = TwedTheme.colors.text.primary
-    val subtitleColor = TwedTheme.colors.text.secondary
-    val backgroundColor = TwedTheme.colors.bg
+    val titleColor = MossicTheme.colors.text.primary
+    val subtitleColor = MossicTheme.colors.text.secondary
+    val backgroundColor = MossicTheme.colors.bg
 
     val currentPlayingMediaId by viewModel.currentMediaId.collectAsState()
 
-    // Texto del campo y resultados (ya con debounce) vienen del ViewModel
+    // Field text and results (already debounced) come from the ViewModel
     val query by viewModel.query.collectAsState()
     val state by viewModel.uiState.collectAsState()
     val songs = state.songs
@@ -86,7 +84,7 @@ fun SearchScreen(
             .background(backgroundColor)
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
-        // Campo de búsqueda
+        // Search field
         OutlinedTextField(
             value = query,
             onValueChange = viewModel::onQueryChange,
@@ -97,9 +95,9 @@ fun SearchScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Resultados o estado vacío
+        // Results or empty state
         if (debouncedQuery.isBlank()) {
-            // Campo vacío: mensaje de instrucción
+            // Empty field: instruction message
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -112,7 +110,7 @@ fun SearchScreen(
                 )
             }
         } else if (songs.isEmpty() && playlists.isEmpty()) {
-            // Búsqueda sin resultados
+            // Search with no results
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -125,11 +123,11 @@ fun SearchScreen(
                 )
             }
         } else {
-            // Hay resultados: lista scrolleable
+            // There are results: scrollable list
             LazyColumn(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Sección de canciones
+                // Songs section
                 if (songs.isNotEmpty()) {
                     item(key = "songs_header") {
                         Text(
@@ -145,7 +143,7 @@ fun SearchScreen(
                         key = { "song-${it.id}" }
                     ) { song ->
                         val coverFile = viewModel.coverFile(song.path)
-                        // ¿Esta canción es la que está sonando ahora?
+                        // Is this song the one currently playing?
                         val isCurrentTrack = song.id.toString() == currentPlayingMediaId
 
                         TrackRow(
@@ -153,7 +151,7 @@ fun SearchScreen(
                             coverFile = coverFile,
                             isCurrentTrack = isCurrentTrack,
                             onClick = { viewModel.onSongClick(song, songs) },
-                            onMoreClick = { /* TODO: menú contextual */ }
+                            onMoreClick = { /* TODO: context menu */ }
                         )
                     }
 
@@ -162,7 +160,7 @@ fun SearchScreen(
                     }
                 }
 
-                // Sección de playlists
+                // Playlists section
                 if (playlists.isNotEmpty()) {
                     item(key = "playlists-header") {
                         Text(

@@ -1,6 +1,6 @@
 package github.boludohh.mossic.feature.tabs.albums
 
-import github.boludohh.mossic.core.designsystem.theme.TwedTheme
+import github.boludohh.mossic.core.designsystem.theme.MossicTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,41 +42,41 @@ import github.boludohh.mossic.feature.tabs.albums.components.AlbumDetailTrackRow
 import github.boludohh.mossic.feature.tabs.albums.components.AlbumHeroCard
 import androidx.lifecycle.viewmodel.compose.viewModel
 /**
- * Pantalla de detalle de un álbum específico.
+ * Detail screen of a specific album.
  *
- * Muestra el álbum seleccionado con toda su información: portada,
- * título, artista, metadatos (año, pistas, duración total), botones
- * de acción (Reproducir, Shuffle) y la lista completa de canciones
- * ordenadas por número de pista (o alfabéticamente si no tienen).
+ * Shows the selected album with all its information: cover, title,
+ * artist, metadata (year, tracks, total duration), action buttons
+ * (Play, Shuffle) and the full list of songs sorted by track number
+ * (or alphabetically if they have none).
  *
- * ## Composición (de arriba hacia abajo)
- * 1. **TopBar** con botón back + breadcrumb "ÁLBUM"
- * 2. **Hero card** (AlbumHeroCard) con portada, info y chips
- * 3. **Action row** con botones Reproducir y Shuffle
- * 4. **Header "Canciones"** (20sp, bold)
- * 5. **Lista de canciones** usando AlbumDetailTrackRow (con número
- *    de pista en lugar de carátula)
+ * ## Composition (top to bottom)
+ * 1. **TopBar** with back button + "ALBUM" breadcrumb
+ * 2. **Hero card** (AlbumHeroCard) with cover, info and chips
+ * 3. **Action row** with Play and Shuffle buttons
+ * 4. **"Songs" header** (20sp, bold)
+ * 5. **Song list** using AlbumDetailTrackRow (with track number
+ *    instead of cover)
  *
- * ## Navegación
- * Recibe [onBack] como callback para volver a la lista de álbumes.
- * La pantalla padre (AlbumsScreen) maneja el estado de navegación.
+ * ## Navigation
+ * Receives [onBack] as a callback to return to the album list.
+ * The parent screen (AlbumsScreen) manages the navigation state.
  *
- * ## Reproducción
- * - Botón Reproducir: llama a `playbackController.playSong()` con
- *   la primera canción del álbum como objetivo, y la lista completa
- *   como cola (queueId = QUEUE_ALBUM).
- * - Botón Shuffle: placeholder TODO para implementar en fase futura.
+ * ## Playback
+ * - Play button: calls `playbackController.playSong()` with the first
+ *   song of the album as the target, and the full list as the queue
+ *   (queueId = QUEUE_ALBUM).
+ * - Shuffle button: placeholder TODO to implement in a future phase.
  *
- * ## Indicador de pista actual
- * Cada AlbumDetailTrackRow observa el `currentMediaId` del
- * PlaybackController y dibuja el recuadro bordeado si coincide con
- * su song.id.
+ * ## Current track indicator
+ * Each AlbumDetailTrackRow observes the `currentMediaId` of the
+ * PlaybackController and draws the bordered box if it matches its
+ * song.id.
  *
- * @param album Álbum a mostrar (modelo de dominio).
- * @param onBack Callback para volver a la lista de álbumes.
- * @param modifier Modificador externo.
- * @param viewModel ViewModel compartido con [AlbumsScreen] (misma
- *        instancia): provee las canciones del álbum y la reproducción.
+ * @param album Album to show (domain model).
+ * @param onBack Callback to return to the album list.
+ * @param modifier External modifier.
+ * @param viewModel ViewModel shared with [AlbumsScreen] (same
+ *        instance): provides the album's songs and playback.
  */
 @Composable
 fun AlbumDetailScreen(
@@ -85,15 +85,15 @@ fun AlbumDetailScreen(
     modifier: Modifier = Modifier,
     viewModel: AlbumsViewModel = viewModel()
 ) {
-    // Canciones del álbum (ordenadas), duración total y pista actual
-    // vienen del ViewModel.
+    // Album songs (sorted), total duration and current track
+    // come from the ViewModel.
     val detail by viewModel.albumDetail.collectAsState()
     val albumSongs = detail.songs
     val totalDurationMs = detail.totalDurationMs
     val currentMediaId by viewModel.currentMediaId.collectAsState()
 
-    val titleColor = TwedTheme.colors.text.primary
-    val backgroundColor = TwedTheme.colors.bg
+    val titleColor = MossicTheme.colors.text.primary
+    val backgroundColor = MossicTheme.colors.bg
 
     val coverFile = album.coverPath?.let { viewModel.coverFile(it) }
 
@@ -130,16 +130,16 @@ fun AlbumDetailScreen(
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
-            // Action row (Reproducir + Shuffle)
+            // Action row (Play + Shuffle)
             item(key = "actions") {
                 AlbumActionsRow(
                     onPlayClick = viewModel::playAlbum,
-                    onShuffleClick = { /* TODO: implementar shuffle */ }
+                    onShuffleClick = { /* TODO: implement shuffle */ }
                 )
                 Spacer(modifier = Modifier.height(28.dp))
             }
 
-            // Header "Canciones"
+            // "Songs" header
             item(key = "tracks_header") {
                 Text(
                     text = stringResource(R.string.album_detail_tracks_header),
@@ -153,7 +153,7 @@ fun AlbumDetailScreen(
                 )
             }
 
-            // Lista de canciones
+            // Song list
             itemsIndexed(
                 items = albumSongs,
                 key = { _, song -> song.id }
@@ -163,7 +163,7 @@ fun AlbumDetailScreen(
                     trackIndex = index + 1,
                     isCurrentTrack = currentMediaId == song.id.toString(),
                     onClick = { viewModel.playSong(song) },
-                    onMoreClick = { /* TODO: menú de opciones */ }
+                    onMoreClick = { /* TODO: options menu */ }
                 )
             }
         }
@@ -171,12 +171,12 @@ fun AlbumDetailScreen(
 }
 
 /**
- * Fila de botones de acción: "Reproducir" (filled, alto contraste) y
- * Shuffle (icon button, superficie L1).
+ * Row of action buttons: "Play" (filled, high contrast) and
+ * Shuffle (icon button, surface L1).
  *
- * @param onPlayClick Callback al tocar "Reproducir".
- * @param onShuffleClick Callback al tocar el botón shuffle.
- * @param modifier Modificador externo.
+ * @param onPlayClick Callback when "Play" is tapped.
+ * @param onShuffleClick Callback when the shuffle button is tapped.
+ * @param modifier External modifier.
  */
 @Composable
 private fun AlbumActionsRow(
@@ -184,11 +184,11 @@ private fun AlbumActionsRow(
     onShuffleClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val surfaceL1 = TwedTheme.colors.surface
-    val borderL1 = TwedTheme.colors.border.deco.surface
-    val highContrastColor = TwedTheme.colors.text.primary
-    val inverseColor = TwedTheme.colors.bg
-    val iconColor = TwedTheme.colors.icon.active.surface
+    val surfaceL1 = MossicTheme.colors.surface
+    val borderL1 = MossicTheme.colors.border.deco.surface
+    val highContrastColor = MossicTheme.colors.text.primary
+    val inverseColor = MossicTheme.colors.bg
+    val iconColor = MossicTheme.colors.icon.active.surface
     val playInteractionSource = remember { MutableInteractionSource() }
     val shuffleInteractionSource = remember { MutableInteractionSource() }
 
@@ -197,7 +197,7 @@ private fun AlbumActionsRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Botón Reproducir (filled, alto contraste)
+        // Play button (filled, high contrast)
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -230,7 +230,7 @@ private fun AlbumActionsRow(
             )
         }
 
-        // Botón Shuffle (icon button)
+        // Shuffle button (icon button)
         Box(
             modifier = Modifier
                 .size(52.dp)
