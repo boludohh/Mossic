@@ -98,7 +98,7 @@
     <string name="cd_settings">Ajustes</string>
     <string name="cd_edit_audio">Editar audio</string>
     <string name="cd_lyrics">Letras</string>
-    <string name="unknown_track">Pista desconocida</string>
+    <string name="unknown_title">Titulo desconocido</string>
     <string name="unknown_artist">Artista desconocido</string>
     <string name="track_duration_artist">%1$s · %2$s</string>
 </resources>

@@ -41,14 +41,20 @@ import javax.inject.Singleton
  * - **MediaStore**: descubre archivos de audio del dispositivo
  *   (`IS_MUSIC != 0`). Es la fuente primaria de `id`, `path`,
  *   `duration`, `dateAdded` y valores de respaldo para `title`/`artist`.
+ *   El centinela `MediaStore.UNKNOWN_STRING` (`"<unknown>"`) se
+ *   normaliza a vacío aquí (ver [orBlankIfUnknown]), de modo que las
+ *   canciones sin tags llegan a la capa de UI con el título y el
+ *   artista en blanco, donde se muestran con los fallbacks
+ *   localizados ("Unknown Track", "Unknown Artist").
  * - **TwedMediaInfo**: filtro de códec/contenedor en todo el ciclo de
  *   escaneo (completo, incremental y ContentObserver). Solo se indexan
  *   formatos incluidos en la lista permitida de Mossic
  *   (ver [SupportedAudioFormats]).
  * - **KTagLib**: extracción de metadatos de usuario (título, artista,
  *   álbum, etc.) con TagLib 2.3.2. Tiene prioridad sobre MediaStore;
- *   si no devuelve valor, se usa el de MediaStore. Ya no actúa como
- *   validador de formato (esa responsabilidad es de TwedMediaInfo).
+ *   si no devuelve valor, se usa el de MediaStore (ya normalizado).
+ *   Ya no actúa como validador de formato (esa responsabilidad es de
+ *   TwedMediaInfo).
  * - **CoverRepository**: extracción y guardado de la portada
  *   embebida en el mismo pipeline, junto con los metadatos.
  * - **Room**: caché reconstruible (ver AppDatabase).
@@ -95,7 +101,8 @@ import javax.inject.Singleton
  * 3. Filtro de códec con TwedMediaInfo + [SupportedAudioFormats]:
  *    si el contenedor/códec no está permitido, se descarta.
  * 4. Extracción KTagLib con FileDescriptor (solo metadatos de usuario).
- *    - Si KTagLib no puede leer tags, se usan los valores de MediaStore.
+ *    - Si KTagLib no puede leer tags, se usan los valores de MediaStore
+ *      (ya normalizados sin centinelas).
  * 5. Extracción y guardado de portada (idempotente):
  *    `CoverRepository.extractAndSaveCover(path)`. Si el archivo
  *    ya existe en disco, no hace nada.
@@ -317,9 +324,18 @@ class AudioRepository @Inject constructor(
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idIndex)
                     val path = cursor.getString(dataIndex).orEmpty()
-                    val mediaStoreTitle = cursor.getString(titleIndex).orEmpty()
-                        .ifEmpty { cursor.getString(displayNameIndex).orEmpty() }
-                    val mediaStoreArtist = cursor.getString(artistIndex).orEmpty()
+
+                    // Valores de respaldo de MediaStore, ya normalizados:
+                    // - title/artist: si están en blanco o son el centinela
+                    //   MediaStore.UNKNOWN_STRING ("<unknown>"), se
+                    //   convierten en vacío para que la capa de UI aplique
+                    //   los fallbacks localizados ("Unknown Track", etc.).
+                    // - title: NO cae al DISPLAY_NAME para que la ausencia
+                    //   de tag se muestre como "Unknown Track" en la UI; el
+                    //   nombre real del archivo solo se consulta en la
+                    //   pantalla de info extendida de la pista.
+                    val mediaStoreTitle = cursor.getString(titleIndex).orEmpty().orBlankIfUnknown()
+                    val mediaStoreArtist = cursor.getString(artistIndex).orEmpty().orBlankIfUnknown()
                     val mediaStoreAlbum = cursor.getString(albumIndex).orEmpty()
                     val durationMs = cursor.getLong(durationIndex)
                     val dateAdded = cursor.getLong(dateAddedIndex)
@@ -479,3 +495,20 @@ private fun String.parseYear(): Int? {
     val year = digits.take(4).toIntOrNull() ?: return null
     return if (year in 1900..2100) year else null
 }
+
+/**
+ * Normaliza el centinela `MediaStore.UNKNOWN_STRING` (`"<unknown>"`)
+ * a vacío. También convierte a vacío cualquier string en blanco.
+ *
+ * MediaStore rellena con `"<unknown>"` las columnas `TITLE` y `ARTIST`
+ * cuando el archivo no tiene esos tags. Al normalizarlo aquí, el
+ * modelo de dominio llega con strings vacíos a la capa de UI, donde
+ * TrackRow y otros componentes aplican los fallbacks localizados
+ * ("Unknown Track", "Unknown Artist", etc.) sin tener que conocer
+ * este centinela específico.
+ *
+ * La comparación ignora mayúsculas/minúsculas para cubrir variantes
+ * ocasionales del scanner.
+ */
+private fun String.orBlankIfUnknown(): String =
+    if (this.isBlank() || this.equals("<unknown>", ignoreCase = true)) "" else this

@@ -174,7 +174,7 @@ fun TrackRow(
     val density = LocalDensity.current
 
     // Localized fallbacks for blank tags.
-    val unknownTrack = stringResource(R.string.unknown_track)
+    val unknownTrack = stringResource(R.string.unknown_title)
     val unknownArtist = stringResource(R.string.unknown_artist)
     val titleText = song.title.ifBlank { unknownTrack }
     val artistText = song.artist.ifBlank { unknownArtist }

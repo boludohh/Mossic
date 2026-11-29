@@ -98,7 +98,7 @@
     <string name="cd_settings">الإعدادات</string>
     <string name="cd_edit_audio">تحرير الصوت</string>
     <string name="cd_lyrics">كلمات</string>
-    <string name="unknown_track">أغنية غير معروفة</string>
+    <string name="unknown_title">أغنية غير معروفة</string>
     <string name="unknown_artist">فنان غير معروف</string>
     <string name="track_duration_artist">%1$s · %2$s</string>
 </resources>
