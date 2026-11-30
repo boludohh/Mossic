@@ -60,8 +60,11 @@ data class QueueEntry(
  * on real discontinuities (media item transition, idle, stop-and-clear).
  *
  * ## Temporary instrumentation
- * [POS_TAG] logs trace every position flow write for the resume-to-zero
- * bug investigation. Remove them once the fix is verified on device.
+ * [POS_TAG] logs (Info priority, so they survive release log-stripping
+ * rules and Info-level filters) trace every position flow write for the
+ * resume-to-zero bug investigation. [INSTRUMENTATION_VERSION] is logged on
+ * connection so a capture can prove the installed APK contains it.
+ * Remove all of it once the fix is verified on device.
  */
 @Singleton
 class PlaybackController @Inject constructor(
@@ -153,6 +156,7 @@ class PlaybackController @Inject constructor(
             )
             when (playbackState) {
                 Player.STATE_IDLE -> {
+                    logPos("idle_reset flow=${_currentPositionMs.value}->0")
                     _currentMediaId.value = null
                     _isPlaying.value = false
                     _currentPositionMs.value = 0L
@@ -213,6 +217,7 @@ class PlaybackController @Inject constructor(
         if (mediaController != null || isConnecting) return
 
         isConnecting = true
+        logPos("connecting instrumentation=$INSTRUMENTATION_VERSION")
         val token = SessionToken(
             context,
             ComponentName(context, PlaybackService::class.java)
@@ -233,7 +238,8 @@ class PlaybackController @Inject constructor(
                     refreshQueue(ctrl)
                     logPos(
                         "connected ctrl_pos=${ctrl.currentPosition} " +
-                            "flow=${_currentPositionMs.value} playing=${ctrl.isPlaying}"
+                            "flow=${_currentPositionMs.value} playing=${ctrl.isPlaying} " +
+                            "instrumentation=$INSTRUMENTATION_VERSION"
                     )
                     if (ctrl.isPlaying) startPositionTicker()
 
@@ -430,12 +436,14 @@ class PlaybackController @Inject constructor(
 
     /**
      * Temporary instrumentation for the resume-to-zero investigation.
+     * Info priority so the logs survive release builds whose rules strip
+     * debug logs and remain visible with Info-level filters.
      * Shared tag with MpvPlayerAdapter so a single LogFox filter
      * (tag MossicPosDebug + app package) shows the whole pipeline.
      */
     // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
     private fun logPos(message: String) {
-        Log.d(POS_TAG, "CONTROLLER t=${SystemClock.elapsedRealtime()} $message")
+        Log.i(POS_TAG, "CONTROLLER t=${SystemClock.elapsedRealtime()} $message")
     }
 
     private companion object {
@@ -444,6 +452,15 @@ class PlaybackController @Inject constructor(
          */
         // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
         const val POS_TAG = "MossicPosDebug"
+
+        /**
+         * Fingerprint of this instrumentation delivery. Logged on connection
+         * so a log capture can prove the installed APK contains it
+         * (versionName and versionCode are static and cannot identify the
+         * build). Must match MpvPlayerAdapter's fingerprint.
+         */
+        // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+        const val INSTRUMENTATION_VERSION = "pos-debug-2"
 
         /**
          * Position ticker interval that feeds the UI (progress bar of

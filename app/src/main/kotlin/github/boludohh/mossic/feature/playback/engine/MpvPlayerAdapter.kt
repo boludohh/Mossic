@@ -50,8 +50,11 @@ import kotlin.math.max
  * All mutable state is touched only from the player Looper.
  *
  * ## Temporary instrumentation
- * [POS_TAG] logs trace every position write for the resume-to-zero bug
- * investigation. Remove them once the fix is verified on device.
+ * [POS_TAG] logs (Info priority, so they survive release log-stripping rules
+ * and Info-level filters) trace every position write for the resume-to-zero
+ * bug investigation. [INSTRUMENTATION_VERSION] is logged at init so a capture
+ * can prove the installed APK contains this instrumentation.
+ * Remove all of it once the fix is verified on device.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 class MpvPlayerAdapter(
@@ -146,6 +149,7 @@ class MpvPlayerAdapter(
             MPVLib.create(context)
         } catch (t: Throwable) {
             Log.e(TAG, "MPVLib.create failed", t)
+            logPos("init create_failed mpv_ready=false instrumentation=$INSTRUMENTATION_VERSION")
             return
         }
 
@@ -182,6 +186,7 @@ class MpvPlayerAdapter(
 
         applyVolume()
         Log.i(TAG, "libmpv initialised")
+        logPos("init mpv_ready=true instrumentation=$INSTRUMENTATION_VERSION")
     }
 
     private fun applyVolume() {
@@ -327,12 +332,14 @@ class MpvPlayerAdapter(
 
     /**
      * Temporary instrumentation for the resume-to-zero investigation.
+     * Info priority so the logs survive release builds whose rules strip
+     * debug logs and remain visible with Info-level filters.
      * Shared tag with PlaybackController so a single LogFox filter
      * (tag MossicPosDebug + app package) shows the whole pipeline.
      */
     // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
     private fun logPos(message: String) {
-        Log.d(POS_TAG, "ADAPTER t=${SystemClock.elapsedRealtime()} $message")
+        Log.i(POS_TAG, "ADAPTER t=${SystemClock.elapsedRealtime()} $message")
     }
 
     // =========================================================================
@@ -870,6 +877,14 @@ class MpvPlayerAdapter(
          */
         // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
         private const val POS_TAG = "MossicPosDebug"
+
+        /**
+         * Fingerprint of this instrumentation delivery. Logged at init so a
+         * log capture can prove the installed APK contains it (versionName
+         * and versionCode are static and cannot identify the build).
+         */
+        // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+        private const val INSTRUMENTATION_VERSION = "pos-debug-2"
 
         /**
          * Placeholder URI used for playlist entries whose backing file is
