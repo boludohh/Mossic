@@ -44,17 +44,68 @@ import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
 import github.boludohh.mossic.R
 
-private val MiniPlayerHeight = 64.dp
+/** Height of the mini player (matches TrackRow). */
+private val MiniPlayerHeight = 72.dp
+
+/** Cover art size (square, matches TrackRow). */
+private val CoverSize = 52.dp
+
+/** Corner radius of the cover art. */
+private val CoverCorner = 8.dp
+
+/** Cover art to left screen edge (same margin as TrackRow). */
+private val CoverLeftEdge = 24.dp
+
+/** Vertical breathing room above/below the cover: (72 - 52) / 2 = 10dp. */
+private val CoverVerticalPadding = (MiniPlayerHeight - CoverSize) / 2
+
+/** Cover art to text block spacing. */
+private val CoverToTextSpacing = 16.dp
+
+/** Title to artist vertical separation. */
+private val TitleToArtistSpacing = 4.dp
+
+/** Placeholder icon size inside the cover. */
+private val PlaceholderIconSize = 26.dp
+
+/** Thickness of the progress stroke at the bottom. */
 private val ProgressStroke = 2.dp
+
+/** Swipe down threshold to dismiss (stops the stream). */
 private val DismissDragThreshold = 80.dp
+
+/** Swipe up threshold to expand (opens Now Playing). */
 private val ExpandDragThreshold = 80.dp
 
 /**
  * Mini player inside the unified panel.
  *
+ * Renders a 72dp tall full-width row (edge to edge) with:
+ * - **Cover art** (left, 52×52dp, 8dp corners): vertically centered
+ *   with 10dp breathing room top/bottom. Falls back to a placeholder
+ *   with `e1` background and music note icon when there is no cover.
+ * - **Texts** (center): title (16sp) and artist (13sp) stacked with
+ *   4dp separation. Both truncate with ellipsis if they exceed the
+ *   available width. Blank tags fall back to the localized
+ *   "Unknown Title" / "Unknown Artist" strings.
+ * - **Transport buttons** (right): skip previous, play/pause, skip
+ *   next. Each is a 44×72dp touch area (full container height) with
+ *   the glyph vertically centered.
+ * - **Progress stroke** (bottom): a 2dp tall bar drawn at the bottom
+ *   edge of the container, filling from left to right according to
+ *   the playback progress.
+ *
+ * ## Gestures
  * - Tap on cover/texts or swipe **up** → [onExpand] (Now Playing).
  * - Swipe **down** → [onDismiss] (stops the stream).
  * - The prev / play-pause / next buttons do not open Now Playing.
+ *
+ * ## Cover art memory optimization
+ * The cover art is loaded via [ImageRequest] with a fixed 52dp size
+ * (converted to pixels according to screen density). Coil performs
+ * downsampling during decode (inSampleSize) instead of loading the
+ * full image and scaling it, drastically reducing the memory peak
+ * when the player is visible for long periods.
  */
 @Composable
 fun MiniPlayer(
@@ -72,7 +123,18 @@ fun MiniPlayer(
     val placeholderBg = MossicTheme.colors.e1
     val placeholderIconColor = MossicTheme.colors.icon.deco.e1
     val density = LocalDensity.current
-    val thumbnailPx = with(density) { 52.dp.roundToPx() }
+
+    // Localized fallbacks for blank tags.
+    val unknownTitle = stringResource(R.string.unknown_title)
+    val unknownArtist = stringResource(R.string.unknown_artist)
+    val titleText = state.title.ifBlank { unknownTitle }
+    val artistText = state.artist.ifBlank { unknownArtist }
+
+    // Thumbnail size in pixels for Coil, derived from the 52dp constant.
+    // Coil performs downsampling during decode (inSampleSize) instead
+    // of loading the full image, reducing the memory peak.
+    val thumbnailPx = with(density) { CoverSize.roundToPx() }
+
     val dismissThresholdPx = with(density) { DismissDragThreshold.toPx() }
     val expandThresholdPx = with(density) { ExpandDragThreshold.toPx() }
 
@@ -100,6 +162,7 @@ fun MiniPlayer(
             }
             .drawWithContent {
                 drawContent()
+                // Progress stroke at the bottom edge
                 val strokePx = ProgressStroke.toPx()
                 val width = size.width * state.progress.coerceIn(0f, 1f)
                 if (width > 0f) {
@@ -129,51 +192,62 @@ fun MiniPlayer(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Cover art (or placeholder if there is no cover).
+                // Vertically centered: (72dp - 52dp) / 2 = 10dp top/bottom.
                 Box(
                     modifier = Modifier
-                        .padding(start = 24.dp, top = 6.dp, bottom = 6.dp)
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .padding(
+                            start = CoverLeftEdge,
+                            top = CoverVerticalPadding,
+                            bottom = CoverVerticalPadding
+                        )
+                        .size(CoverSize)
+                        .clip(RoundedCornerShape(CoverCorner))
                         .background(placeholderBg),
                     contentAlignment = Alignment.Center
                 ) {
+                    // Placeholder icon (always drawn underneath)
                     Icon(
                         painter = painterResource(id = R.drawable.ic_music_note_filled),
                         contentDescription = null,
                         tint = placeholderIconColor,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(PlaceholderIconSize)
                     )
-                    val cover = state.coverFile
-                    if (cover != null) {
+
+                    // Cover art on top of the placeholder (only if it exists).
+                    if (state.coverFile != null) {
                         val request = ImageRequest.Builder(LocalContext.current)
-                            .data(cover)
+                            .data(state.coverFile)
                             .size(CoilSize(thumbnailPx, thumbnailPx))
                             .build()
                         AsyncImage(
                             model = request,
-                            contentDescription = state.title,
+                            contentDescription = titleText,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         )
                     }
                 }
 
+                // Text block: title + artist, vertically centered within
+                // the cover's 52dp band.
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+                        .align(Alignment.CenterVertically)
+                        .padding(start = CoverToTextSpacing, end = 8.dp)
                 ) {
                     Text(
-                        text = state.title,
+                        text = titleText,
                         style = MaterialTheme.typography.bodyLarge,
                         color = titleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(TitleToArtistSpacing))
                     Text(
-                        text = state.artist,
+                        text = artistText,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 13.sp,
                             lineHeight = 16.sp
@@ -186,6 +260,7 @@ fun MiniPlayer(
                 }
             }
 
+            // Transport buttons: skip previous, play/pause, skip next
             MiniPlayerIconButton(
                 iconRes = R.drawable.ic_skip_previous_filled,
                 contentDescription = stringResource(R.string.cd_skip_previous),
@@ -211,6 +286,10 @@ fun MiniPlayer(
     }
 }
 
+/**
+ * Transport button: 44×72dp touch area (full container height) with
+ * the glyph vertically centered. No Material ripple.
+ */
 @Composable
 private fun MiniPlayerIconButton(
     iconRes: Int,
