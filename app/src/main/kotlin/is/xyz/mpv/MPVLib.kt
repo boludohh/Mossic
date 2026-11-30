@@ -19,7 +19,10 @@ object MPVLib {
     external fun init()
     external fun destroy()
 
-    external fun command(cmd: Array<out String>)
+    // Temporary instrumentation: returns the mpv error code (0 on success)
+    // so the adapter can log failed commands. Native side must match
+    // (main.cpp returns jint). TODO(position-fix): revert to void.
+    external fun command(cmd: Array<out String>): Int
 
     external fun setOptionString(name: String, value: String): Int
 

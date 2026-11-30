@@ -51,12 +51,16 @@ import kotlin.math.max
  * All mutable state is touched only from the player Looper.
  *
  * ## Temporary instrumentation
- * [POS_TAG] traces every position write for the resume-to-zero bug
+ * [POS_TAG] traces every position write for the position-reporting bug
  * investigation. Each line goes to logcat at Info priority AND to
  * [DebugFileLogger], which writes it to a file readable with a file manager.
- * The file channel does not depend on logcat readers, their filters or on
- * the build keeping log calls. [DebugFileLogger.INSTRUMENTATION_VERSION] is
- * logged at init so a trace can prove the installed APK contains it.
+ * The same trace file also receives mpv's own log messages (including
+ * verbose), the engine events that were previously ignored (seek,
+ * playback-restart, start-file, audio-reconfig), extra per-poll engine
+ * properties (playlist-pos, core-idle, seeking, audio-pts) and the result
+ * of every mpv command, so the whole pipeline can be correlated on a single
+ * timeline. [DebugFileLogger.INSTRUMENTATION_VERSION] is logged at init so a
+ * trace can prove the installed APK contains it.
  * Remove all of it once the fix is verified on device.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -136,6 +140,15 @@ class MpvPlayerAdapter(
                 level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_INFO ->
                     Log.i(TAG, "[$prefix] $text")
             }
+            // Temporary instrumentation: mirror mpv's own diagnostics
+            // (including verbose) into the trace file, interleaved with the
+            // adapter/controller lines on a single timeline. logcat output
+            // above stays unchanged (Info and above only).
+            // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+            DebugFileLogger.log(
+                DebugFileLogger.POSITION_TRACE_FILE,
+                "MPV t=${SystemClock.elapsedRealtime()} lvl=$level [$prefix] $text"
+            )
         }
     }
 
@@ -319,7 +332,17 @@ class MpvPlayerAdapter(
         val paused = MPVLib.getPropertyBoolean("pause")
         val old = currentPositionMs
         val raw = readAndStorePosition()
-        logPos("poll pause=$paused raw=$raw pos=$old->$currentPositionMs")
+        // Temporary instrumentation: extra engine state per poll to diagnose
+        // the frozen time-pos after manual seek / track change.
+        // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+        val playlistIdx = MPVLib.getPropertyInt("playlist-pos")
+        val coreIdle = MPVLib.getPropertyBoolean("core-idle")
+        val seeking = MPVLib.getPropertyBoolean("seeking")
+        val audioPts = MPVLib.getPropertyDouble("audio-pts")
+        logPos(
+            "poll pause=$paused raw=$raw pos=$old->$currentPositionMs " +
+                "idx=$playlistIdx core_idle=$coreIdle seeking=$seeking apts=$audioPts"
+        )
         invalidateState()
         if (paused == true) {
             positionPollActive = false
@@ -350,6 +373,24 @@ class MpvPlayerAdapter(
         val line = "ADAPTER t=${SystemClock.elapsedRealtime()} $message"
         Log.i(POS_TAG, line)
         DebugFileLogger.log(DebugFileLogger.POSITION_TRACE_FILE, line)
+    }
+
+    /**
+     * Temporary instrumentation wrapper around [MPVLib.command]: logs every
+     * non-loadfile command and any failure (non-zero mpv error code) to the
+     * trace file. Behavior is otherwise identical to calling MPVLib.command
+     * directly: the command is issued synchronously and its effect on
+     * playback is exactly the same.
+     */
+    // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+    private fun mpvCommand(vararg args: String) {
+        val result = MPVLib.command(arrayOf(*args))
+        val name = args.firstOrNull().orEmpty()
+        if (result != 0) {
+            logPos("mpv_cmd_failed rc=$result cmd=${args.joinToString(" ")}")
+        } else if (name != "loadfile") {
+            logPos("mpv_cmd ok cmd=${args.joinToString(" ")}")
+        }
     }
 
     // =========================================================================
@@ -473,7 +514,7 @@ class MpvPlayerAdapter(
             if (newList.isEmpty()) {
                 currentIndex = 0
                 currentPlayWhenReady = false
-                if (mpvReady) MPVLib.command(arrayOf("stop"))
+                if (mpvReady) mpvCommand("stop")
                 currentPlaybackState = Player.STATE_IDLE
                 currentPositionMs = 0L
                 currentDurationMs = C.TIME_UNSET
@@ -523,7 +564,7 @@ class MpvPlayerAdapter(
         } else {
             currentPlaybackState = Player.STATE_READY
             if (currentPlayWhenReady && mpvReady) {
-                MPVLib.command(arrayOf("set", "pause", "no"))
+                mpvCommand("set", "pause", "no")
                 startPositionPolling("prepare")
             }
         }
@@ -537,14 +578,14 @@ class MpvPlayerAdapter(
 
         if (mpvReady) {
             if (playWhenReady && currentPlaylist.isNotEmpty()) {
-                MPVLib.command(arrayOf("set", "pause", "no"))
+                mpvCommand("set", "pause", "no")
                 currentPlaybackState = Player.STATE_READY
                 // Fresh position values come from the polling loop, which
                 // reads mpv directly on this looper; no stale observer
                 // payloads are involved in the resume path anymore.
                 startPositionPolling("play_when_ready")
             } else {
-                MPVLib.command(arrayOf("set", "pause", "yes"))
+                mpvCommand("set", "pause", "yes")
                 // Stop the loop now so no tick races the pause; the `pause`
                 // observer performs the final fresh read and freezes the
                 // position when mpv confirms the pause.
@@ -597,11 +638,9 @@ class MpvPlayerAdapter(
             currentPositionMs = startMs
             currentDurationMs = C.TIME_UNSET
             if (mpvReady) {
-                MPVLib.command(arrayOf("playlist-play-index", target.toString()))
+                mpvCommand("playlist-play-index", target.toString())
                 if (startMs > 0L) {
-                    MPVLib.command(
-                        arrayOf("seek", (startMs / 1000.0).toString(), "absolute")
-                    )
+                    mpvCommand("seek", (startMs / 1000.0).toString(), "absolute")
                 }
             }
         } else if (seekCommand == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM ||
@@ -611,9 +650,7 @@ class MpvPlayerAdapter(
             // Seek within the current track
             currentPositionMs = startMs
             if (mpvReady) {
-                MPVLib.command(
-                    arrayOf("seek", (startMs / 1000.0).toString(), "absolute")
-                )
+                mpvCommand("seek", (startMs / 1000.0).toString(), "absolute")
             }
         }
 
@@ -628,7 +665,7 @@ class MpvPlayerAdapter(
 
     override fun handleStop(): ListenableFuture<*> {
         if (mpvReady) {
-            MPVLib.command(arrayOf("stop"))
+            mpvCommand("stop")
         }
         currentPlayWhenReady = false
         playWhenReadyReason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
@@ -692,10 +729,10 @@ class MpvPlayerAdapter(
      * target the correct indices.
      */
     private fun clearMpvPlaylistCompletely() {
-        MPVLib.command(arrayOf("playlist-clear"))
+        mpvCommand("playlist-clear")
         val currentPos = MPVLib.getPropertyInt("playlist-pos")
         if (currentPos != null && currentPos >= 0) {
-            MPVLib.command(arrayOf("playlist-remove", "current"))
+            mpvCommand("playlist-remove", "current")
         }
     }
 
@@ -715,17 +752,15 @@ class MpvPlayerAdapter(
 
         for (item in currentPlaylist) {
             val path = item.loadablePath()
-            MPVLib.command(arrayOf("loadfile", path ?: PLACEHOLDER_URI, "append"))
+            mpvCommand("loadfile", path ?: PLACEHOLDER_URI, "append")
         }
 
         if (startIndex in currentPlaylist.indices) {
-            MPVLib.command(arrayOf("playlist-play-index", startIndex.toString()))
+            mpvCommand("playlist-play-index", startIndex.toString())
         }
 
         if (startPositionMs > 0L) {
-            MPVLib.command(
-                arrayOf("seek", (startPositionMs / 1000.0).toString(), "absolute")
-            )
+            mpvCommand("seek", (startPositionMs / 1000.0).toString(), "absolute")
         }
     }
 
@@ -747,14 +782,14 @@ class MpvPlayerAdapter(
 
         for (item in currentPlaylist) {
             val path = item.loadablePath()
-            MPVLib.command(arrayOf("loadfile", path ?: PLACEHOLDER_URI, "append"))
+            mpvCommand("loadfile", path ?: PLACEHOLDER_URI, "append")
         }
         if (currentIndex in currentPlaylist.indices) {
-            MPVLib.command(arrayOf("playlist-play-index", currentIndex.toString()))
+            mpvCommand("playlist-play-index", currentIndex.toString())
         }
 
         if (wasPaused) {
-            MPVLib.command(arrayOf("set", "pause", "yes"))
+            mpvCommand("set", "pause", "yes")
         }
     }
 
@@ -863,6 +898,21 @@ class MpvPlayerAdapter(
                 currentPlaybackState = Player.STATE_READY
                 publishPositionImmediately("file_loaded")
                 startPositionPolling("file_loaded")
+            }
+            // Temporary instrumentation: engine events that were previously
+            // ignored. Log-only; no behavior change.
+            // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+            MPVLib.MpvEvent.MPV_EVENT_START_FILE -> {
+                logPos("event start_file")
+            }
+            MPVLib.MpvEvent.MPV_EVENT_SEEK -> {
+                logPos("event seek")
+            }
+            MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+                logPos("event playback_restart")
+            }
+            MPVLib.MpvEvent.MPV_EVENT_AUDIO_RECONFIG -> {
+                logPos("event audio_reconfig")
             }
             MPVLib.MpvEvent.MPV_EVENT_SHUTDOWN -> {
                 Log.w(TAG, "mpv shutdown")
