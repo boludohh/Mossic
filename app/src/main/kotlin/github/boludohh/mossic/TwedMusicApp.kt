@@ -1,19 +1,28 @@
 package github.boludohh.mossic
 
 import android.app.Application
+import github.boludohh.mossic.core.util.DebugFileLogger
 import dagger.hilt.android.HiltAndroidApp
 
 /**
- * Application de TwedMusic.
+ * Application entry point.
  *
- * Punto de entrada de Hilt (`@HiltAndroidApp`): crea el grafo de
- * dependencias de toda la aplicación. La base de datos, las
- * preferencias, los repositorios y el `PlaybackController` son
- * singletons gestionados por Hilt (ver `di/` y las anotaciones
- * `@Singleton` / `@Inject` de cada clase), por lo que ya no hay que
- * pedirlos a esta clase: se inyectan por constructor o por campo.
+ * Hilt entry point (`@HiltAndroidApp`): creates the app-wide dependency
+ * graph. The database, preferences, repositories and `PlaybackController`
+ * are Hilt-managed singletons (see `di/` and the `@Singleton` / `@Inject`
+ * annotations of each class), so they are injected by constructor or field
+ * instead of being requested from this class.
  *
- * Esta clase no guarda estado.
+ * This class holds no state. It only initializes the temporary debug file
+ * logger, which appends an app-start marker so a trace file can prove the
+ * installed APK contains the current instrumentation.
  */
 @HiltAndroidApp
-class TwedMusicApp : Application()
+class TwedMusicApp : Application() {
+
+    override fun onCreate() {
+        super.onCreate()
+        // TODO(position-fix): remove temporary debug file logging.
+        DebugFileLogger.init(this)
+    }
+}

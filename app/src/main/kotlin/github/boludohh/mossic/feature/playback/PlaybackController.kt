@@ -12,6 +12,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import github.boludohh.mossic.core.data.repository.CoverRepository
 import github.boludohh.mossic.core.model.Song
+import github.boludohh.mossic.core.util.DebugFileLogger
 import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import github.boludohh.mossic.feature.playback.service.PlaybackService
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,10 +61,11 @@ data class QueueEntry(
  * on real discontinuities (media item transition, idle, stop-and-clear).
  *
  * ## Temporary instrumentation
- * [POS_TAG] logs (Info priority, so they survive release log-stripping
- * rules and Info-level filters) trace every position flow write for the
- * resume-to-zero bug investigation. [INSTRUMENTATION_VERSION] is logged on
- * connection so a capture can prove the installed APK contains it.
+ * [POS_TAG] traces every position flow write for the resume-to-zero bug
+ * investigation. Each line goes to logcat at Info priority AND to
+ * [DebugFileLogger], which writes it to a file readable with a file manager.
+ * [DebugFileLogger.INSTRUMENTATION_VERSION] is logged on connection so a
+ * trace can prove the installed APK contains it.
  * Remove all of it once the fix is verified on device.
  */
 @Singleton
@@ -217,7 +219,7 @@ class PlaybackController @Inject constructor(
         if (mediaController != null || isConnecting) return
 
         isConnecting = true
-        logPos("connecting instrumentation=$INSTRUMENTATION_VERSION")
+        logPos("connecting instrumentation=${DebugFileLogger.INSTRUMENTATION_VERSION}")
         val token = SessionToken(
             context,
             ComponentName(context, PlaybackService::class.java)
@@ -239,7 +241,7 @@ class PlaybackController @Inject constructor(
                     logPos(
                         "connected ctrl_pos=${ctrl.currentPosition} " +
                             "flow=${_currentPositionMs.value} playing=${ctrl.isPlaying} " +
-                            "instrumentation=$INSTRUMENTATION_VERSION"
+                            "instrumentation=${DebugFileLogger.INSTRUMENTATION_VERSION}"
                     )
                     if (ctrl.isPlaying) startPositionTicker()
 
@@ -436,14 +438,15 @@ class PlaybackController @Inject constructor(
 
     /**
      * Temporary instrumentation for the resume-to-zero investigation.
-     * Info priority so the logs survive release builds whose rules strip
-     * debug logs and remain visible with Info-level filters.
-     * Shared tag with MpvPlayerAdapter so a single LogFox filter
-     * (tag MossicPosDebug + app package) shows the whole pipeline.
+     * Dual output: logcat at Info priority (tag shared with
+     * MpvPlayerAdapter) and a trace file via [DebugFileLogger], which can be
+     * read with a file manager while the app runs.
      */
     // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
     private fun logPos(message: String) {
-        Log.i(POS_TAG, "CONTROLLER t=${SystemClock.elapsedRealtime()} $message")
+        val line = "CONTROLLER t=${SystemClock.elapsedRealtime()} $message"
+        Log.i(POS_TAG, line)
+        DebugFileLogger.log(DebugFileLogger.POSITION_TRACE_FILE, line)
     }
 
     private companion object {
@@ -452,15 +455,6 @@ class PlaybackController @Inject constructor(
          */
         // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
         const val POS_TAG = "MossicPosDebug"
-
-        /**
-         * Fingerprint of this instrumentation delivery. Logged on connection
-         * so a log capture can prove the installed APK contains it
-         * (versionName and versionCode are static and cannot identify the
-         * build). Must match MpvPlayerAdapter's fingerprint.
-         */
-        // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
-        const val INSTRUMENTATION_VERSION = "pos-debug-2"
 
         /**
          * Position ticker interval that feeds the UI (progress bar of
