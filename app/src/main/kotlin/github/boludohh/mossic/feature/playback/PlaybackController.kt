@@ -3,6 +3,8 @@ package github.boludohh.mossic.feature.playback
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -49,6 +51,17 @@ data class QueueEntry(
  *
  * Manages MediaController ↔ PlaybackService and exposes Flows + control
  * API (play, seek, shuffle, repeat, queue).
+ *
+ * ## Position policy
+ * The service (MpvPlayerAdapter) is the single owner of the playback
+ * position. This controller only propagates the session's position to
+ * [currentPositionMs]; it never "repairs" it. Playback-state callbacks
+ * update duration only, and the position flow is reset to zero exclusively
+ * on real discontinuities (media item transition, idle, stop-and-clear).
+ *
+ * ## Temporary instrumentation
+ * [POS_TAG] logs trace every position flow write for the resume-to-zero
+ * bug investigation. Remove them once the fix is verified on device.
  */
 @Singleton
 class PlaybackController @Inject constructor(
@@ -89,8 +102,10 @@ class PlaybackController @Inject constructor(
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val old = _currentPositionMs.value
             _currentMediaId.value = mediaItem?.mediaId
             _currentPositionMs.value = 0L
+            logPos("transition reason=$reason item=${mediaItem?.mediaId} flow=$old->0")
             mediaItem?.let { item ->
                 val d = mediaController?.duration ?: 0L
                 _durationMs.value = if (d > 0) {
@@ -104,25 +119,38 @@ class PlaybackController @Inject constructor(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
+            logPos(
+                "is_playing=$isPlaying ctrl_pos=${mediaController?.currentPosition ?: -1L} " +
+                    "flow=${_currentPositionMs.value}"
+            )
             if (isPlaying) {
-                // Do NOT read ctrl.currentPosition here immediately: the
-                // adapter is already publishing position updates via its
-                // throttled observer path. Reading synchronously here could
-                // capture a stale value during the resume handshake. The
-                // ticker below will pick up the fresh value shortly.
+                // Do NOT read ctrl.currentPosition here: the service polls
+                // mpv directly and publishes fresh values; the ticker below
+                // propagates them. Reading synchronously here could capture
+                // a stale remote value during the resume handshake.
                 startPositionTicker()
             } else {
                 stopPositionTicker()
                 // On pause, capture the final position the adapter published.
                 // This freezes the UI at the correct spot.
                 mediaController?.let { ctrl ->
+                    val old = _currentPositionMs.value
                     _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L)
+                    logPos(
+                        "pause_freeze ctrl_pos=${ctrl.currentPosition} " +
+                            "flow=$old->${_currentPositionMs.value}"
+                    )
                     if (ctrl.duration > 0) _durationMs.value = ctrl.duration
                 }
             }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            logPos(
+                "state=${stateName(playbackState)} " +
+                    "ctrl_pos=${mediaController?.currentPosition ?: -1L} " +
+                    "flow=${_currentPositionMs.value}"
+            )
             when (playbackState) {
                 Player.STATE_IDLE -> {
                     _currentMediaId.value = null
@@ -133,9 +161,13 @@ class PlaybackController @Inject constructor(
                     stopPositionTicker()
                 }
                 Player.STATE_READY, Player.STATE_BUFFERING -> {
+                    // Duration only. The position flow must NOT be overwritten
+                    // from the controller here: a stale remote position would
+                    // overwrite the fresh value published by the service
+                    // (resume-to-zero bug). Position propagates via the ticker
+                    // and the explicit discontinuity resets only.
                     mediaController?.let { ctrl ->
                         if (ctrl.duration > 0) _durationMs.value = ctrl.duration
-                        _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L)
                     }
                 }
             }
@@ -157,7 +189,12 @@ class PlaybackController @Inject constructor(
         positionJob = scope.launch {
             while (isActive) {
                 mediaController?.let { ctrl ->
+                    val old = _currentPositionMs.value
                     _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L)
+                    logPos(
+                        "ticker ctrl_pos=${ctrl.currentPosition} " +
+                            "flow=$old->${_currentPositionMs.value}"
+                    )
                     if (ctrl.duration > 0) _durationMs.value = ctrl.duration
                 }
                 delay(POSITION_TICK_MS)
@@ -194,6 +231,10 @@ class PlaybackController @Inject constructor(
                     _repeatMode.value = media3ToRepeatMode(ctrl.repeatMode)
                     _shuffleEnabled.value = ctrl.shuffleModeEnabled
                     refreshQueue(ctrl)
+                    logPos(
+                        "connected ctrl_pos=${ctrl.currentPosition} " +
+                            "flow=${_currentPositionMs.value} playing=${ctrl.isPlaying}"
+                    )
                     if (ctrl.isPlaying) startPositionTicker()
 
                     val action = pendingPlay
@@ -344,6 +385,7 @@ class PlaybackController @Inject constructor(
 
     fun stopAndClear() {
         stopPositionTicker()
+        logPos("stop_and_clear flow=${_currentPositionMs.value}->0")
         mediaController?.let { ctrl ->
             ctrl.stop()
             ctrl.clearMediaItems()
@@ -358,6 +400,7 @@ class PlaybackController @Inject constructor(
 
     fun release() {
         stopPositionTicker()
+        logPos("release flow=${_currentPositionMs.value}")
         pendingPlay = null
         isConnecting = false
         mediaController?.removeListener(playerListener)
@@ -377,7 +420,31 @@ class PlaybackController @Inject constructor(
         RepeatMode.ONE -> Player.REPEAT_MODE_ONE
     }
 
+    private fun stateName(state: Int): String = when (state) {
+        Player.STATE_IDLE -> "IDLE"
+        Player.STATE_BUFFERING -> "BUFFERING"
+        Player.STATE_READY -> "READY"
+        Player.STATE_ENDED -> "ENDED"
+        else -> "UNKNOWN($state)"
+    }
+
+    /**
+     * Temporary instrumentation for the resume-to-zero investigation.
+     * Shared tag with MpvPlayerAdapter so a single LogFox filter
+     * (tag MossicPosDebug + app package) shows the whole pipeline.
+     */
+    // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+    private fun logPos(message: String) {
+        Log.d(POS_TAG, "CONTROLLER t=${SystemClock.elapsedRealtime()} $message")
+    }
+
     private companion object {
+        /**
+         * Temporary debug tag shared with MpvPlayerAdapter (LogFox filter).
+         */
+        // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+        const val POS_TAG = "MossicPosDebug"
+
         /**
          * Position ticker interval that feeds the UI (progress bar of
          * the mini player and Now Playing).

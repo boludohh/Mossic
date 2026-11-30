@@ -3,6 +3,7 @@ package github.boludohh.mossic.feature.playback.engine
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -25,16 +26,19 @@ import kotlin.math.max
  *   on mpv's internal thread and are re-posted to the player [Looper] here.
  * - Gapless transitions between consecutive tracks are handled natively by mpv
  *   (`gapless-audio=yes`).
- * - **Position is pushed from mpv via the `time-pos` observer**, not polled on
- *   demand. Updates are throttled (max one publication per
- *   [POSITION_PUBLISH_INTERVAL_MS] ms) to avoid flooding Media3, but the last
- *   value is always published (throttling groups, never drops). Discontinuities
- *   (track change, seek, pause, end-of-file) bypass throttling and publish
- *   immediately.
- * - **Resume handshake protection**: when playback is paused, the last known
- *   position is saved as [resumeAnchorMs]. On resume, `time-pos` values below
- *   that anchor are rejected as transient until a valid position >= anchor
- *   arrives, preventing the progress bar from jumping to 0.
+ * - **Position has a single writer: a periodic polling loop on the player
+ *   Looper that reads `time-pos` directly from mpv** via
+ *   [MPVLib.getPropertyDouble]. The `time-pos` property is deliberately NOT
+ *   observed: observer payloads carry the value captured when the event was
+ *   queued and can arrive late, which previously allowed stale positions
+ *   (including zero) to be published after resume.
+ * - The loop runs every [POSITION_POLL_INTERVAL_MS] ms while playing. On pause
+ *   it stops after a final fresh read that freezes the position. Failed reads
+ *   (`null`, negative, non-finite) keep the last valid position. A zero read is
+ *   accepted as-is: it is legitimate after a track change, a seek to the start
+ *   or a stop. No max()/zero-filtering heuristics are applied to poll results.
+ * - Discontinuities (track change, seek, pause, end-of-file) publish the stored
+ *   state immediately via [publishPositionImmediately].
  * - Items with missing or empty file paths are mapped to `file:///dev/null`
  *   placeholders so that the mpv playlist size always matches [currentPlaylist].
  *   This keeps `playlist-play-index` aligned with the Media3 timeline.
@@ -44,6 +48,10 @@ import kotlin.math.max
  *
  * ## Threading
  * All mutable state is touched only from the player Looper.
+ *
+ * ## Temporary instrumentation
+ * [POS_TAG] logs trace every position write for the resume-to-zero bug
+ * investigation. Remove them once the fix is verified on device.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 class MpvPlayerAdapter(
@@ -63,27 +71,20 @@ class MpvPlayerAdapter(
     private var currentRepeatMode: Int = Player.REPEAT_MODE_OFF
 
     /**
-     * Authoritative current position in ms. Updated by the `time-pos` observer
-     * and by explicit operations (seek, track change). Published to Media3 via
-     * [getState].
+     * Authoritative current position in ms. Updated by the direct polling loop
+     * ([pollPositionTick]) and by explicit operations (seek, track change).
+     * Published to Media3 via [getState].
      */
     private var currentPositionMs: Long = 0L
     private var currentDurationMs: Long = C.TIME_UNSET
 
     /**
-     * Position anchor captured when playback is paused. While >= 0, incoming
-     * `time-pos` values below this anchor are rejected as transient, protecting
-     * the resume handshake. Set to -1 when there is no pending handshake.
+     * Single polling runnable instance. [positionPollActive] guarantees that at
+     * most one execution is pending on the handler at any time; start/stop are
+     * centralized in [startPositionPolling] / [stopPositionPolling].
      */
-    private var resumeAnchorMs: Long = -1L
-
-    /**
-     * Pending throttled publish runnable, or null if none is scheduled. The
-     * throttling guarantees that the latest position will always be published
-     * when the runnable fires, even if several `time-pos` events arrived in
-     * the interval.
-     */
-    private var positionPublishRunnable: Runnable? = null
+    private val positionPollRunnable = Runnable { pollPositionTick() }
+    private var positionPollActive: Boolean = false
 
     private var ducked: Boolean = false
     private var released: Boolean = false
@@ -168,10 +169,12 @@ class MpvPlayerAdapter(
         MPVLib.addObserver(eventObserver)
         MPVLib.addLogObserver(logObserver)
 
-        // Observe the properties we need for state reporting
+        // Observe the properties we need for state reporting.
+        // NOTE: `time-pos` is intentionally NOT observed. Position is read
+        // directly by the polling loop so stale observer payloads can never
+        // overwrite it (resume-to-zero bug).
         MPVLib.observeProperty("playlist-pos", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         MPVLib.observeProperty("playlist-count", MPVLib.MpvFormat.MPV_FORMAT_INT64)
-        MPVLib.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         MPVLib.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         MPVLib.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         MPVLib.observeProperty("idle-active", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
@@ -191,9 +194,8 @@ class MpvPlayerAdapter(
     // =========================================================================
 
     override fun getState(): State {
-        // Publish the stored authoritative state. Position is updated by the
-        // `time-pos` observer (push), not read on demand here. This avoids
-        // picking up transient values during resume or other race windows.
+        // Publish the stored authoritative state. Position is refreshed by the
+        // direct polling loop (pollPositionTick), not read on demand here.
 
         val size = currentPlaylist.size
         val hasNext = size > 0 &&
@@ -255,37 +257,82 @@ class MpvPlayerAdapter(
     }
 
     // =========================================================================
-    // Position publish throttling
+    // Position polling (single writer, player looper only)
     // =========================================================================
 
     /**
-     * Schedules a state publication that coalesces rapid `time-pos` events
-     * into at most one [invalidateState] call per [POSITION_PUBLISH_INTERVAL_MS]
-     * milliseconds. The latest position is always published when the runnable
-     * fires; throttling groups notifications, it never drops the final value.
-     *
-     * Discontinuities (seek, track change, pause, end-of-file) must bypass this
-     * and call [publishPositionImmediately] instead.
+     * Starts the position polling loop. Idempotent: never schedules a second
+     * execution while one is already pending. The first read happens on the
+     * next looper pass, so callers get a fresh value without reading mpv
+     * synchronously inside a command handler.
      */
-    private fun schedulePositionPublish() {
-        if (positionPublishRunnable != null) return
-        val runnable = Runnable {
-            positionPublishRunnable = null
-            invalidateState()
-        }
-        positionPublishRunnable = runnable
-        handler.postDelayed(runnable, POSITION_PUBLISH_INTERVAL_MS)
+    private fun startPositionPolling(reason: String) {
+        if (released || !mpvReady || positionPollActive) return
+        positionPollActive = true
+        logPos("start_poll reason=$reason pos=$currentPositionMs")
+        handler.post(positionPollRunnable)
+    }
+
+    /** Stops the polling loop and cancels any pending execution. Idempotent. */
+    private fun stopPositionPolling(reason: String) {
+        if (!positionPollActive) return
+        positionPollActive = false
+        handler.removeCallbacks(positionPollRunnable)
+        logPos("stop_poll reason=$reason pos=$currentPositionMs")
     }
 
     /**
-     * Cancels any pending throttled publication and publishes the state
-     * immediately. Used for discontinuities where the UI must see the change
-     * right away (seek confirmation, track transition, pause, end-of-file).
+     * Reads `time-pos` directly from mpv and stores it when valid. On failure
+     * (`null`, negative, non-finite) the last valid position is kept; it is
+     * never converted to zero.
      */
-    private fun publishPositionImmediately() {
-        positionPublishRunnable?.let { handler.removeCallbacks(it) }
-        positionPublishRunnable = null
+    private fun readAndStorePosition(): Double? {
+        val raw = MPVLib.getPropertyDouble("time-pos")
+        if (raw != null && raw.isFinite() && raw >= 0.0) {
+            currentPositionMs = (raw * 1000.0).toLong()
+        }
+        return raw
+    }
+
+    /**
+     * One polling tick: reads `pause` and `time-pos` directly from mpv,
+     * publishes the stored state and reschedules itself while playing.
+     * When mpv reports paused, this tick acts as the final fresh read that
+     * freezes the position and the loop stops without rescheduling.
+     */
+    private fun pollPositionTick() {
+        if (!positionPollActive || released || !mpvReady) return
+        val paused = MPVLib.getPropertyBoolean("pause")
+        val old = currentPositionMs
+        val raw = readAndStorePosition()
+        logPos("poll pause=$paused raw=$raw pos=$old->$currentPositionMs")
         invalidateState()
+        if (paused == true) {
+            positionPollActive = false
+            logPos("poll_freeze reason=pause pos=$currentPositionMs")
+            return
+        }
+        handler.postDelayed(positionPollRunnable, POSITION_POLL_INTERVAL_MS)
+    }
+
+    /**
+     * Publishes the stored state immediately. Used for discontinuities where
+     * the UI must see the change right away (seek, track transition, pause,
+     * end-of-file, playlist edits).
+     */
+    private fun publishPositionImmediately(reason: String) {
+        logPos("publish reason=$reason pos=$currentPositionMs state=$currentPlaybackState")
+        invalidateState()
+    }
+
+    /**
+     * Temporary instrumentation for the resume-to-zero investigation.
+     * Shared tag with PlaybackController so a single LogFox filter
+     * (tag MossicPosDebug + app package) shows the whole pipeline.
+     */
+    // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+    private fun logPos(message: String) {
+        Log.d(POS_TAG, "ADAPTER t=${SystemClock.elapsedRealtime()} $message")
     }
 
     // =========================================================================
@@ -338,7 +385,7 @@ class MpvPlayerAdapter(
         currentIndex = (if (newIndex >= 0) newIndex else 0).coerceIn(0, max(0, target.size - 1))
 
         reloadMpvPlaylist()
-        publishPositionImmediately()
+        publishPositionImmediately("library_update")
     }
 
     // =========================================================================
@@ -362,16 +409,17 @@ class MpvPlayerAdapter(
         currentIndex = index
         currentPositionMs = startPositionMs.coerceAtLeast(0L)
         currentDurationMs = C.TIME_UNSET
-        resumeAnchorMs = -1
 
         syncPlaylistToMpv(index, currentPositionMs)
 
-        currentPlaybackState = if (currentPlaylist.isEmpty()) {
-            Player.STATE_IDLE
+        if (currentPlaylist.isEmpty()) {
+            currentPlaybackState = Player.STATE_IDLE
+            stopPositionPolling("set_items_empty")
         } else {
-            Player.STATE_READY
+            currentPlaybackState = Player.STATE_READY
+            if (currentPlayWhenReady) startPositionPolling("set_items")
         }
-        publishPositionImmediately()
+        publishPositionImmediately("set_items")
         return Futures.immediateVoidFuture()
     }
 
@@ -386,7 +434,7 @@ class MpvPlayerAdapter(
         currentPlaylist = newList
         if (oldSize > 0 && at <= currentIndex) currentIndex += mediaItems.size
         reloadMpvPlaylist()
-        publishPositionImmediately()
+        publishPositionImmediately("add_items")
         return Futures.immediateVoidFuture()
     }
 
@@ -412,7 +460,7 @@ class MpvPlayerAdapter(
                 currentPlaybackState = Player.STATE_IDLE
                 currentPositionMs = 0L
                 currentDurationMs = C.TIME_UNSET
-                resumeAnchorMs = -1
+                stopPositionPolling("queue_emptied")
             } else {
                 currentIndex = from.coerceIn(0, newList.size - 1)
                 reloadMpvPlaylist()
@@ -422,7 +470,7 @@ class MpvPlayerAdapter(
             reloadMpvPlaylist()
         }
 
-        publishPositionImmediately()
+        publishPositionImmediately("remove_items")
         return Futures.immediateVoidFuture()
     }
 
@@ -447,20 +495,22 @@ class MpvPlayerAdapter(
             currentIndex = newList.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
         }
         reloadMpvPlaylist()
-        publishPositionImmediately()
+        publishPositionImmediately("move_items")
         return Futures.immediateVoidFuture()
     }
 
     override fun handlePrepare(): ListenableFuture<*> {
         if (currentPlaylist.isEmpty()) {
             currentPlaybackState = Player.STATE_IDLE
+            stopPositionPolling("prepare_empty")
         } else {
             currentPlaybackState = Player.STATE_READY
             if (currentPlayWhenReady && mpvReady) {
                 MPVLib.command(arrayOf("set", "pause", "no"))
+                startPositionPolling("prepare")
             }
         }
-        publishPositionImmediately()
+        publishPositionImmediately("prepare")
         return Futures.immediateVoidFuture()
     }
 
@@ -471,16 +521,17 @@ class MpvPlayerAdapter(
         if (mpvReady) {
             if (playWhenReady && currentPlaylist.isNotEmpty()) {
                 MPVLib.command(arrayOf("set", "pause", "no"))
-                // Do NOT read `time-pos` here synchronously: the resume
-                // handshake is protected by [resumeAnchorMs] (captured when
-                // pausing). mpv will deliver `pause=false` followed by valid
-                // `time-pos` updates through the observer, and values below
-                // the anchor are rejected as transient.
                 currentPlaybackState = Player.STATE_READY
+                // Fresh position values come from the polling loop, which
+                // reads mpv directly on this looper; no stale observer
+                // payloads are involved in the resume path anymore.
+                startPositionPolling("play_when_ready")
             } else {
                 MPVLib.command(arrayOf("set", "pause", "yes"))
-                // The `pause` property observer will capture the anchor and
-                // publish the final paused position immediately.
+                // Stop the loop now so no tick races the pause; the `pause`
+                // observer performs the final fresh read and freezes the
+                // position when mpv confirms the pause.
+                stopPositionPolling("pause_requested")
             }
         }
 
@@ -523,10 +574,6 @@ class MpvPlayerAdapter(
 
         val startMs = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0L)
 
-        // Seek is an explicit discontinuity: clear the resume anchor so the
-        // throttle accepts any position (including backward seeks).
-        resumeAnchorMs = -1
-
         if (target != currentIndex) {
             // Track change (or recovery after ENDED/IDLE)
             currentIndex = target
@@ -554,7 +601,11 @@ class MpvPlayerAdapter(
         }
 
         currentPlaybackState = Player.STATE_READY
-        publishPositionImmediately()
+        // Publish the requested target immediately; the next poll tick
+        // reconciles it with the actual mpv position. If playback is paused,
+        // that single tick reads, publishes and stops itself.
+        publishPositionImmediately("seek")
+        startPositionPolling("seek")
         return Futures.immediateVoidFuture()
     }
 
@@ -568,17 +619,15 @@ class MpvPlayerAdapter(
         currentPositionMs = 0L
         currentDurationMs = C.TIME_UNSET
         currentQueueId = QUEUE_LIBRARY
-        resumeAnchorMs = -1
-        positionPublishRunnable?.let { handler.removeCallbacks(it) }
-        positionPublishRunnable = null
+        stopPositionPolling("stop")
         invalidateState()
         return Futures.immediateVoidFuture()
     }
 
     override fun handleRelease(): ListenableFuture<*> {
         released = true
+        stopPositionPolling("release")
         handler.removeCallbacksAndMessages(null)
-        positionPublishRunnable = null
         if (mpvReady) {
             MPVLib.removeObserver(eventObserver)
             MPVLib.removeLogObserver(logObserver)
@@ -708,15 +757,16 @@ class MpvPlayerAdapter(
                     if (currentDurationMs != C.TIME_UNSET && currentDurationMs > 0L) {
                         currentPositionMs = max(currentPositionMs, currentDurationMs)
                     }
-                    publishPositionImmediately()
+                    publishPositionImmediately("track_end_final")
 
-                    // Track change clears the resume anchor.
+                    // Track change is a real discontinuity: reset to zero and
+                    // let the polling loop pick up fresh values for the new file.
                     currentIndex = newIndex
                     currentPositionMs = 0L
                     currentDurationMs = C.TIME_UNSET
-                    resumeAnchorMs = -1
                     currentPlaybackState = Player.STATE_READY
-                    publishPositionImmediately()
+                    publishPositionImmediately("track_change")
+                    startPositionPolling("track_change")
                 }
             }
             "playlist-count" -> {
@@ -728,26 +778,13 @@ class MpvPlayerAdapter(
     private fun onMpvPropertyDouble(property: String, value: Double) {
         if (released) return
         when (property) {
-            "time-pos" -> {
-                if (value < 0.0) return
-                val ms = (value * 1000.0).toLong()
-
-                // Resume handshake protection: while an anchor is active,
-                // reject positions below it as transient. Once a valid
-                // position >= anchor arrives, clear the anchor.
-                if (resumeAnchorMs >= 0) {
-                    if (ms < resumeAnchorMs) return
-                    resumeAnchorMs = -1
-                }
-
-                currentPositionMs = ms
-                schedulePositionPublish()
-            }
+            // `time-pos` is not observed anymore; position comes exclusively
+            // from the direct polling loop.
             "duration" -> {
                 val ms = if (value > 0.0) (value * 1000.0).toLong() else C.TIME_UNSET
                 if (ms != currentDurationMs) {
                     currentDurationMs = ms
-                    publishPositionImmediately()
+                    publishPositionImmediately("duration")
                 }
             }
         }
@@ -761,30 +798,34 @@ class MpvPlayerAdapter(
                     if (currentDurationMs != C.TIME_UNSET && currentDurationMs > 0L) {
                         currentPositionMs = max(currentPositionMs, currentDurationMs)
                     }
-                    publishPositionImmediately()
+                    publishPositionImmediately("eof")
                 }
             }
             "idle-active" -> {
-                if (value && currentPlayWhenReady) {
-                    // mpv ran out of playlist entries; mirror that state.
-                    currentPlayWhenReady = false
-                    playWhenReadyReason = Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
-                    currentPlaybackState = Player.STATE_ENDED
-                    publishPositionImmediately()
+                if (value) {
+                    stopPositionPolling("idle_active")
+                    if (currentPlayWhenReady) {
+                        // mpv ran out of playlist entries; mirror that state.
+                        currentPlayWhenReady = false
+                        playWhenReadyReason = Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+                        currentPlaybackState = Player.STATE_ENDED
+                        publishPositionImmediately("ended")
+                    }
                 }
             }
             "pause" -> {
                 if (value) {
-                    // Paused: capture the anchor to protect the next resume,
-                    // and publish the final position immediately so the UI
-                    // freezes at the correct spot.
-                    resumeAnchorMs = currentPositionMs
-                    publishPositionImmediately()
+                    // Paused: stop the loop and perform a final FRESH read so
+                    // the UI freezes at the exact position mpv reports now,
+                    // not at a possibly stale stored value.
+                    stopPositionPolling("pause_confirmed")
+                    val old = currentPositionMs
+                    val raw = readAndStorePosition()
+                    logPos("pause_final_read raw=$raw pos=$old->$currentPositionMs")
+                    publishPositionImmediately("pause")
                 } else {
-                    // Resumed: do NOT read `time-pos` synchronously here.
-                    // The anchor will reject the first valid `time-pos` and
-                    // clear itself. Position updates flow through the
-                    // throttled observer path.
+                    // Resumed: fresh values come from the polling loop.
+                    startPositionPolling("pause_observer_resume")
                 }
             }
         }
@@ -799,17 +840,19 @@ class MpvPlayerAdapter(
                 if (currentDurationMs != C.TIME_UNSET && currentDurationMs > 0L) {
                     currentPositionMs = max(currentPositionMs, currentDurationMs)
                 }
-                publishPositionImmediately()
+                publishPositionImmediately("end_file")
             }
             MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
                 currentPlaybackState = Player.STATE_READY
-                publishPositionImmediately()
+                publishPositionImmediately("file_loaded")
+                startPositionPolling("file_loaded")
             }
             MPVLib.MpvEvent.MPV_EVENT_SHUTDOWN -> {
                 Log.w(TAG, "mpv shutdown")
+                stopPositionPolling("shutdown")
                 currentPlaybackState = Player.STATE_IDLE
                 currentPlayWhenReady = false
-                publishPositionImmediately()
+                publishPositionImmediately("shutdown")
             }
         }
     }
@@ -822,6 +865,13 @@ class MpvPlayerAdapter(
         private const val TAG = "MpvPlayerAdapter"
 
         /**
+         * Temporary debug tag shared with PlaybackController so a single
+         * LogFox filter (tag + app package) shows the whole position pipeline.
+         */
+        // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+        private const val POS_TAG = "MossicPosDebug"
+
+        /**
          * Placeholder URI used for playlist entries whose backing file is
          * missing or whose path is empty. mpv resolves `file:///dev/null`
          * successfully but fails to decode it as audio, which makes it skip
@@ -832,12 +882,12 @@ class MpvPlayerAdapter(
         private const val PLACEHOLDER_URI = "file:///dev/null"
 
         /**
-         * Maximum interval between state publications while position is
-         * updating rapidly. 150ms (~6.5 updates/second) is a good trade-off:
-         * smooth enough for the progress bar while keeping Media3
-         * invalidations bounded.
+         * Interval between direct `time-pos` reads while playing. 250 ms
+         * (4 reads/second) keeps Media3 invalidations bounded; the controller
+         * extrapolates between session updates while playing, so the UI
+         * progress stays smooth. Adjust only after on-device measurement.
          */
-        private const val POSITION_PUBLISH_INTERVAL_MS = 150L
+        private const val POSITION_POLL_INTERVAL_MS = 250L
 
         /** Identifier for the global library queue. */
         const val QUEUE_LIBRARY = "library"
