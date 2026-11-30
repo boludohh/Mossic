@@ -29,8 +29,8 @@ android {
         applicationId = "github.boludohh.mossic"
         minSdk = 27
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.0.0"
+        versionCode = 1
+        versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
