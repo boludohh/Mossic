@@ -105,6 +105,13 @@ class PlaybackController @Inject constructor(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
             if (isPlaying) {
+                // Force an immediate position read before starting the ticker
+                // to avoid a stale value (the adapter may not have completed
+                // its invalidateState yet after receiving the play command).
+                mediaController?.let { ctrl ->
+                    _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L)
+                    if (ctrl.duration > 0) _durationMs.value = ctrl.duration
+                }
                 startPositionTicker()
             } else {
                 stopPositionTicker()
