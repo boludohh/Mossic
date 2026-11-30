@@ -156,6 +156,9 @@ class MpvPlayerAdapter(
         MPVLib.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         MPVLib.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         MPVLib.observeProperty("idle-active", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        // Observe pause state to force a position refresh when resuming,
+        // ensuring the adapter publishes the correct position immediately.
+        MPVLib.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
 
         applyVolume()
         Log.i(TAG, "libmpv initialised")
@@ -438,6 +441,10 @@ class MpvPlayerAdapter(
         if (mpvReady) {
             if (playWhenReady && currentPlaylist.isNotEmpty()) {
                 MPVLib.command(arrayOf("set", "pause", "no"))
+                // Force an immediate position read from mpv to ensure the
+                // adapter publishes the correct position when resuming.
+                // This prevents the progress bar from resetting to 0.
+                refreshPositionFromNative()
                 currentPlaybackState = Player.STATE_READY
             } else {
                 MPVLib.command(arrayOf("set", "pause", "yes"))
@@ -714,6 +721,16 @@ class MpvPlayerAdapter(
                     currentPlayWhenReady = false
                     playWhenReadyReason = Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
                     currentPlaybackState = Player.STATE_ENDED
+                    invalidateState()
+                }
+            }
+            "pause" -> {
+                // When mpv resumes (pause=false), force a position refresh
+                // and republish state to ensure Media3 gets the correct
+                // position immediately, preventing the progress bar from
+                // resetting to 0.
+                if (!value) {
+                    refreshPositionFromNative()
                     invalidateState()
                 }
             }

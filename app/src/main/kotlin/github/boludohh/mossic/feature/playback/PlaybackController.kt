@@ -112,7 +112,12 @@ class PlaybackController @Inject constructor(
                     _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L)
                     if (ctrl.duration > 0) _durationMs.value = ctrl.duration
                 }
-                startPositionTicker()
+                // Small delay to allow the adapter to complete its state
+                // publication cycle before starting the ticker.
+                scope.launch {
+                    delay(50L)
+                    startPositionTicker()
+                }
             } else {
                 stopPositionTicker()
                 mediaController?.let { ctrl ->
