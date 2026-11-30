@@ -25,9 +25,16 @@ import kotlin.math.max
  *   on mpv's internal thread and are re-posted to the player [Looper] here.
  * - Gapless transitions between consecutive tracks are handled natively by mpv
  *   (`gapless-audio=yes`).
- * - Position is read on demand from mpv in [getState] to avoid a periodic tick.
- *   A cached [lastKnownPositionMs] is updated by property observers so the final
- *   position can be published on `MPV_EVENT_END_FILE` before the track index changes.
+ * - **Position is pushed from mpv via the `time-pos` observer**, not polled on
+ *   demand. Updates are throttled (max one publication per
+ *   [POSITION_PUBLISH_INTERVAL_MS] ms) to avoid flooding Media3, but the last
+ *   value is always published (throttling groups, never drops). Discontinuities
+ *   (track change, seek, pause, end-of-file) bypass throttling and publish
+ *   immediately.
+ * - **Resume handshake protection**: when playback is paused, the last known
+ *   position is saved as [resumeAnchorMs]. On resume, `time-pos` values below
+ *   that anchor are rejected as transient until a valid position >= anchor
+ *   arrives, preventing the progress bar from jumping to 0.
  * - Items with missing or empty file paths are mapped to `file:///dev/null`
  *   placeholders so that the mpv playlist size always matches [currentPlaylist].
  *   This keeps `playlist-play-index` aligned with the Media3 timeline.
@@ -55,16 +62,28 @@ class MpvPlayerAdapter(
     private var playWhenReadyReason: Int = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
     private var currentRepeatMode: Int = Player.REPEAT_MODE_OFF
 
+    /**
+     * Authoritative current position in ms. Updated by the `time-pos` observer
+     * and by explicit operations (seek, track change). Published to Media3 via
+     * [getState].
+     */
     private var currentPositionMs: Long = 0L
     private var currentDurationMs: Long = C.TIME_UNSET
 
     /**
-     * Latest time-pos reported by mpv via the property observer. Used to
-     * publish the final position on [MPVLib.MpvEvent.MPV_EVENT_END_FILE]
-     * before the track index changes, so the playback-history tracker can
-     * count the song as completed.
+     * Position anchor captured when playback is paused. While >= 0, incoming
+     * `time-pos` values below this anchor are rejected as transient, protecting
+     * the resume handshake. Set to -1 when there is no pending handshake.
      */
-    private var lastKnownPositionMs: Long = 0L
+    private var resumeAnchorMs: Long = -1L
+
+    /**
+     * Pending throttled publish runnable, or null if none is scheduled. The
+     * throttling guarantees that the latest position will always be published
+     * when the runnable fires, even if several `time-pos` events arrived in
+     * the interval.
+     */
+    private var positionPublishRunnable: Runnable? = null
 
     private var ducked: Boolean = false
     private var released: Boolean = false
@@ -156,8 +175,6 @@ class MpvPlayerAdapter(
         MPVLib.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         MPVLib.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         MPVLib.observeProperty("idle-active", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
-        // Observe pause state to force a position refresh when resuming,
-        // ensuring the adapter publishes the correct position immediately.
         MPVLib.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
 
         applyVolume()
@@ -174,7 +191,9 @@ class MpvPlayerAdapter(
     // =========================================================================
 
     override fun getState(): State {
-        refreshPositionFromNative()
+        // Publish the stored authoritative state. Position is updated by the
+        // `time-pos` observer (push), not read on demand here. This avoids
+        // picking up transient values during resume or other race windows.
 
         val size = currentPlaylist.size
         val hasNext = size > 0 &&
@@ -235,29 +254,38 @@ class MpvPlayerAdapter(
             .build()
     }
 
+    // =========================================================================
+    // Position publish throttling
+    // =========================================================================
+
     /**
-     * Reads the current position (and duration if still unknown) from mpv
-     * on demand. Called from [getState] so Media3 gets a fresh value
-     * without a periodic tick.
+     * Schedules a state publication that coalesces rapid `time-pos` events
+     * into at most one [invalidateState] call per [POSITION_PUBLISH_INTERVAL_MS]
+     * milliseconds. The latest position is always published when the runnable
+     * fires; throttling groups notifications, it never drops the final value.
+     *
+     * Discontinuities (seek, track change, pause, end-of-file) must bypass this
+     * and call [publishPositionImmediately] instead.
      */
-    private fun refreshPositionFromNative() {
-        if (released || !mpvReady) return
-        if (currentPlaybackState == Player.STATE_IDLE) return
-        try {
-            val pos = MPVLib.getPropertyDouble("time-pos")
-            if (pos != null && pos >= 0.0) {
-                currentPositionMs = (pos * 1000.0).toLong()
-                lastKnownPositionMs = currentPositionMs
-            }
-            if (currentDurationMs == C.TIME_UNSET) {
-                val dur = MPVLib.getPropertyDouble("duration")
-                if (dur != null && dur > 0.0) {
-                    currentDurationMs = (dur * 1000.0).toLong()
-                }
-            }
-        } catch (_: Exception) {
-            // mpv might not have a file loaded yet; ignore.
+    private fun schedulePositionPublish() {
+        if (positionPublishRunnable != null) return
+        val runnable = Runnable {
+            positionPublishRunnable = null
+            invalidateState()
         }
+        positionPublishRunnable = runnable
+        handler.postDelayed(runnable, POSITION_PUBLISH_INTERVAL_MS)
+    }
+
+    /**
+     * Cancels any pending throttled publication and publishes the state
+     * immediately. Used for discontinuities where the UI must see the change
+     * right away (seek confirmation, track transition, pause, end-of-file).
+     */
+    private fun publishPositionImmediately() {
+        positionPublishRunnable?.let { handler.removeCallbacks(it) }
+        positionPublishRunnable = null
+        invalidateState()
     }
 
     // =========================================================================
@@ -310,7 +338,7 @@ class MpvPlayerAdapter(
         currentIndex = (if (newIndex >= 0) newIndex else 0).coerceIn(0, max(0, target.size - 1))
 
         reloadMpvPlaylist()
-        invalidateState()
+        publishPositionImmediately()
     }
 
     // =========================================================================
@@ -334,6 +362,7 @@ class MpvPlayerAdapter(
         currentIndex = index
         currentPositionMs = startPositionMs.coerceAtLeast(0L)
         currentDurationMs = C.TIME_UNSET
+        resumeAnchorMs = -1
 
         syncPlaylistToMpv(index, currentPositionMs)
 
@@ -342,7 +371,7 @@ class MpvPlayerAdapter(
         } else {
             Player.STATE_READY
         }
-        invalidateState()
+        publishPositionImmediately()
         return Futures.immediateVoidFuture()
     }
 
@@ -357,7 +386,7 @@ class MpvPlayerAdapter(
         currentPlaylist = newList
         if (oldSize > 0 && at <= currentIndex) currentIndex += mediaItems.size
         reloadMpvPlaylist()
-        invalidateState()
+        publishPositionImmediately()
         return Futures.immediateVoidFuture()
     }
 
@@ -383,6 +412,7 @@ class MpvPlayerAdapter(
                 currentPlaybackState = Player.STATE_IDLE
                 currentPositionMs = 0L
                 currentDurationMs = C.TIME_UNSET
+                resumeAnchorMs = -1
             } else {
                 currentIndex = from.coerceIn(0, newList.size - 1)
                 reloadMpvPlaylist()
@@ -392,7 +422,7 @@ class MpvPlayerAdapter(
             reloadMpvPlaylist()
         }
 
-        invalidateState()
+        publishPositionImmediately()
         return Futures.immediateVoidFuture()
     }
 
@@ -417,7 +447,7 @@ class MpvPlayerAdapter(
             currentIndex = newList.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
         }
         reloadMpvPlaylist()
-        invalidateState()
+        publishPositionImmediately()
         return Futures.immediateVoidFuture()
     }
 
@@ -430,7 +460,7 @@ class MpvPlayerAdapter(
                 MPVLib.command(arrayOf("set", "pause", "no"))
             }
         }
-        invalidateState()
+        publishPositionImmediately()
         return Futures.immediateVoidFuture()
     }
 
@@ -441,13 +471,16 @@ class MpvPlayerAdapter(
         if (mpvReady) {
             if (playWhenReady && currentPlaylist.isNotEmpty()) {
                 MPVLib.command(arrayOf("set", "pause", "no"))
-                // Force an immediate position read from mpv to ensure the
-                // adapter publishes the correct position when resuming.
-                // This prevents the progress bar from resetting to 0.
-                refreshPositionFromNative()
+                // Do NOT read `time-pos` here synchronously: the resume
+                // handshake is protected by [resumeAnchorMs] (captured when
+                // pausing). mpv will deliver `pause=false` followed by valid
+                // `time-pos` updates through the observer, and values below
+                // the anchor are rejected as transient.
                 currentPlaybackState = Player.STATE_READY
             } else {
                 MPVLib.command(arrayOf("set", "pause", "yes"))
+                // The `pause` property observer will capture the anchor and
+                // publish the final paused position immediately.
             }
         }
 
@@ -490,6 +523,10 @@ class MpvPlayerAdapter(
 
         val startMs = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0L)
 
+        // Seek is an explicit discontinuity: clear the resume anchor so the
+        // throttle accepts any position (including backward seeks).
+        resumeAnchorMs = -1
+
         if (target != currentIndex) {
             // Track change (or recovery after ENDED/IDLE)
             currentIndex = target
@@ -517,7 +554,7 @@ class MpvPlayerAdapter(
         }
 
         currentPlaybackState = Player.STATE_READY
-        invalidateState()
+        publishPositionImmediately()
         return Futures.immediateVoidFuture()
     }
 
@@ -529,9 +566,11 @@ class MpvPlayerAdapter(
         playWhenReadyReason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
         currentPlaybackState = Player.STATE_IDLE
         currentPositionMs = 0L
-        lastKnownPositionMs = 0L
         currentDurationMs = C.TIME_UNSET
         currentQueueId = QUEUE_LIBRARY
+        resumeAnchorMs = -1
+        positionPublishRunnable?.let { handler.removeCallbacks(it) }
+        positionPublishRunnable = null
         invalidateState()
         return Futures.immediateVoidFuture()
     }
@@ -539,6 +578,7 @@ class MpvPlayerAdapter(
     override fun handleRelease(): ListenableFuture<*> {
         released = true
         handler.removeCallbacksAndMessages(null)
+        positionPublishRunnable = null
         if (mpvReady) {
             MPVLib.removeObserver(eventObserver)
             MPVLib.removeLogObserver(logObserver)
@@ -666,16 +706,17 @@ class MpvPlayerAdapter(
                     // Media3 classifies the transition as AUTO and the
                     // playback-history tracker counts it as completed.
                     if (currentDurationMs != C.TIME_UNSET && currentDurationMs > 0L) {
-                        currentPositionMs = max(lastKnownPositionMs, currentDurationMs)
+                        currentPositionMs = max(currentPositionMs, currentDurationMs)
                     }
-                    invalidateState()
+                    publishPositionImmediately()
 
+                    // Track change clears the resume anchor.
                     currentIndex = newIndex
                     currentPositionMs = 0L
-                    lastKnownPositionMs = 0L
                     currentDurationMs = C.TIME_UNSET
+                    resumeAnchorMs = -1
                     currentPlaybackState = Player.STATE_READY
-                    invalidateState()
+                    publishPositionImmediately()
                 }
             }
             "playlist-count" -> {
@@ -688,17 +729,25 @@ class MpvPlayerAdapter(
         if (released) return
         when (property) {
             "time-pos" -> {
-                if (value >= 0.0) {
-                    lastKnownPositionMs = (value * 1000.0).toLong()
+                if (value < 0.0) return
+                val ms = (value * 1000.0).toLong()
+
+                // Resume handshake protection: while an anchor is active,
+                // reject positions below it as transient. Once a valid
+                // position >= anchor arrives, clear the anchor.
+                if (resumeAnchorMs >= 0) {
+                    if (ms < resumeAnchorMs) return
+                    resumeAnchorMs = -1
                 }
-                // Do NOT invalidateState here: position is read on demand
-                // in getState() to avoid flooding Media3 with updates.
+
+                currentPositionMs = ms
+                schedulePositionPublish()
             }
             "duration" -> {
                 val ms = if (value > 0.0) (value * 1000.0).toLong() else C.TIME_UNSET
                 if (ms != currentDurationMs) {
                     currentDurationMs = ms
-                    invalidateState()
+                    publishPositionImmediately()
                 }
             }
         }
@@ -710,9 +759,9 @@ class MpvPlayerAdapter(
             "eof-reached" -> {
                 if (value) {
                     if (currentDurationMs != C.TIME_UNSET && currentDurationMs > 0L) {
-                        currentPositionMs = max(lastKnownPositionMs, currentDurationMs)
+                        currentPositionMs = max(currentPositionMs, currentDurationMs)
                     }
-                    invalidateState()
+                    publishPositionImmediately()
                 }
             }
             "idle-active" -> {
@@ -721,17 +770,21 @@ class MpvPlayerAdapter(
                     currentPlayWhenReady = false
                     playWhenReadyReason = Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
                     currentPlaybackState = Player.STATE_ENDED
-                    invalidateState()
+                    publishPositionImmediately()
                 }
             }
             "pause" -> {
-                // When mpv resumes (pause=false), force a position refresh
-                // and republish state to ensure Media3 gets the correct
-                // position immediately, preventing the progress bar from
-                // resetting to 0.
-                if (!value) {
-                    refreshPositionFromNative()
-                    invalidateState()
+                if (value) {
+                    // Paused: capture the anchor to protect the next resume,
+                    // and publish the final position immediately so the UI
+                    // freezes at the correct spot.
+                    resumeAnchorMs = currentPositionMs
+                    publishPositionImmediately()
+                } else {
+                    // Resumed: do NOT read `time-pos` synchronously here.
+                    // The anchor will reject the first valid `time-pos` and
+                    // clear itself. Position updates flow through the
+                    // throttled observer path.
                 }
             }
         }
@@ -744,19 +797,19 @@ class MpvPlayerAdapter(
                 // Capture the final position before the track index
                 // changes (playlist-pos fires right after this).
                 if (currentDurationMs != C.TIME_UNSET && currentDurationMs > 0L) {
-                    currentPositionMs = max(lastKnownPositionMs, currentDurationMs)
+                    currentPositionMs = max(currentPositionMs, currentDurationMs)
                 }
-                invalidateState()
+                publishPositionImmediately()
             }
             MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
                 currentPlaybackState = Player.STATE_READY
-                invalidateState()
+                publishPositionImmediately()
             }
             MPVLib.MpvEvent.MPV_EVENT_SHUTDOWN -> {
                 Log.w(TAG, "mpv shutdown")
                 currentPlaybackState = Player.STATE_IDLE
                 currentPlayWhenReady = false
-                invalidateState()
+                publishPositionImmediately()
             }
         }
     }
@@ -777,6 +830,14 @@ class MpvPlayerAdapter(
          * aligned with the Media3 timeline.
          */
         private const val PLACEHOLDER_URI = "file:///dev/null"
+
+        /**
+         * Maximum interval between state publications while position is
+         * updating rapidly. 150ms (~6.5 updates/second) is a good trade-off:
+         * smooth enough for the progress bar while keeping Media3
+         * invalidations bounded.
+         */
+        private const val POSITION_PUBLISH_INTERVAL_MS = 150L
 
         /** Identifier for the global library queue. */
         const val QUEUE_LIBRARY = "library"

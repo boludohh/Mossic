@@ -105,21 +105,16 @@ class PlaybackController @Inject constructor(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
             if (isPlaying) {
-                // Force an immediate position read before starting the ticker
-                // to avoid a stale value (the adapter may not have completed
-                // its invalidateState yet after receiving the play command).
-                mediaController?.let { ctrl ->
-                    _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L)
-                    if (ctrl.duration > 0) _durationMs.value = ctrl.duration
-                }
-                // Small delay to allow the adapter to complete its state
-                // publication cycle before starting the ticker.
-                scope.launch {
-                    delay(50L)
-                    startPositionTicker()
-                }
+                // Do NOT read ctrl.currentPosition here immediately: the
+                // adapter is already publishing position updates via its
+                // throttled observer path. Reading synchronously here could
+                // capture a stale value during the resume handshake. The
+                // ticker below will pick up the fresh value shortly.
+                startPositionTicker()
             } else {
                 stopPositionTicker()
+                // On pause, capture the final position the adapter published.
+                // This freezes the UI at the correct spot.
                 mediaController?.let { ctrl ->
                     _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L)
                     if (ctrl.duration > 0) _durationMs.value = ctrl.duration
