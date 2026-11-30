@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,9 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -68,8 +66,11 @@ private val TitleToArtistSpacing = 4.dp
 /** Placeholder icon size inside the cover. */
 private val PlaceholderIconSize = 26.dp
 
-/** Thickness of the progress stroke at the bottom. */
-private val ProgressStroke = 2.dp
+/**
+ * Height of the progress bar drawn at the bottom edge of the mini player.
+ * 3dp tall, fully rounded ends (CircleShape).
+ */
+private val ProgressBarHeight = 3.dp
 
 /** Swipe down threshold to dismiss (stops the stream). */
 private val DismissDragThreshold = 80.dp
@@ -91,14 +92,17 @@ private val ExpandDragThreshold = 80.dp
  * - **Transport buttons** (right): skip previous, play/pause, skip
  *   next. Each is a 44×72dp touch area (full container height) with
  *   the glyph vertically centered.
- * - **Progress stroke** (bottom): a 2dp tall bar drawn at the bottom
- *   edge of the container, filling from left to right according to
- *   the playback progress.
+ * - **Progress bar** (bottom, edge-to-edge): a 3dp tall capsule
+ *   composed of a track (inactive nav icon color, full width) and a
+ *   foreground fill (control.fill, proportional to the playback
+ *   progress). Both use CircleShape for fully rounded ends.
  *
  * ## Gestures
  * - Tap on cover/texts or swipe **up** → [onExpand] (Now Playing).
  * - Swipe **down** → [onDismiss] (stops the stream).
  * - The prev / play-pause / next buttons do not open Now Playing.
+ * - The progress bar is strictly visual: no touch events, no seeking,
+ *   no thumb. It updates reactively according to `state.progress`.
  *
  * ## Cover art memory optimization
  * The cover art is loaded via [ImageRequest] with a fixed 52dp size
@@ -119,7 +123,8 @@ fun MiniPlayer(
 ) {
     val titleColor = MossicTheme.colors.text.primary
     val subtitleColor = MossicTheme.colors.text.secondary
-    val progressColor = MossicTheme.colors.control.fill
+    val progressFillColor = MossicTheme.colors.control.fill
+    val progressTrackColor = MossicTheme.colors.icon.inactive.surface
     val placeholderBg = MossicTheme.colors.e1
     val placeholderIconColor = MossicTheme.colors.icon.deco.e1
     val density = LocalDensity.current
@@ -141,6 +146,11 @@ fun MiniPlayer(
     var dragAccum by remember { mutableFloatStateOf(0f) }
     val infoInteraction = remember { MutableInteractionSource() }
 
+    // Guard against NaN/Infinity: if the state ever reports a non-finite
+    // progress, treat it as 0 so the layout does not crash.
+    val progressFraction =
+        state.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -159,19 +169,6 @@ fun MiniPlayer(
                     },
                     onDragCancel = { dragAccum = 0f }
                 )
-            }
-            .drawWithContent {
-                drawContent()
-                // Progress stroke at the bottom edge
-                val strokePx = ProgressStroke.toPx()
-                val width = size.width * state.progress.coerceIn(0f, 1f)
-                if (width > 0f) {
-                    drawRect(
-                        color = progressColor,
-                        topLeft = Offset(0f, size.height - strokePx),
-                        size = Size(width, strokePx)
-                    )
-                }
             }
     ) {
         Row(
@@ -281,6 +278,27 @@ fun MiniPlayer(
                 iconRes = R.drawable.ic_skip_next_filled,
                 contentDescription = stringResource(R.string.cd_skip_next),
                 onClick = onSkipNext
+            )
+        }
+
+        // Progress bar (bottom, edge-to-edge, strictly visual).
+        // Placed outside the Row so it does not inherit its end padding.
+        // The parent Box has no horizontal padding of its own, so this
+        // truly spans the full screen width.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(ProgressBarHeight)
+                .align(Alignment.BottomCenter)
+                .clip(CircleShape)
+                .background(progressTrackColor)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction = progressFraction)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(progressFillColor)
             )
         }
     }
