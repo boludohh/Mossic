@@ -29,8 +29,8 @@ android {
         applicationId = "github.boludohh.mossic"
         minSdk = 27
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 3
+        versionName = "0.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -64,6 +64,15 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+        }
+        debug {
+            // When the release keystore is available (CI), sign debug with the
+            // same key so the debug APK installs over the release app without
+            // uninstalling or losing data. Local builds without the keystore
+            // keep the default debug signing.
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

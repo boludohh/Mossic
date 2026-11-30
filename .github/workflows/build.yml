@@ -1,4 +1,4 @@
-name: Build Release
+name: Build Release + Debug
 
 on:
   push:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-release:
-    name: Build APK (release)
+    name: Build APKs (release + debug)
     runs-on: ubuntu-latest
 
     steps:
@@ -53,10 +53,10 @@ jobs:
             echo "keyPassword=$KEYSTORE_KEY_PASSWORD"
           } > app/keystore.properties
 
-      - name: Compilar APK de Release firmado
+      - name: Compilar APKs de Release y Debug
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
-        run: ./gradlew assembleRelease --stacktrace
+        run: ./gradlew assembleRelease assembleDebug --stacktrace
 
       - name: Subir informes de Lint como Artifact
         if: always()
@@ -77,4 +77,21 @@ jobs:
           name: Mossic-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Subir APK Debug como Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mossic-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Subir configuracion y mapping de R8 (release)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping-release
+          path: app/build/outputs/mapping/release/
+          if-no-files-found: ignore
           retention-days: 30
