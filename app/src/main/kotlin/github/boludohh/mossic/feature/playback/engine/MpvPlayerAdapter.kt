@@ -186,6 +186,15 @@ class MpvPlayerAdapter(
         // Disable Lua/JS scripts
         MPVLib.setOptionString("load-scripts", "no")
 
+        // Temporary diagnostic (Phase A probe): force the OpenSL ES audio
+        // driver instead of the default chain (audiotrack -> aaudio ->
+        // opensles). AAudio is the prime suspect for the frozen playback
+        // clock after seek / manual track change; OpenSL ES uses a
+        // completely different clock path and needs no JVM. Audio fidelity
+        // is temporarily reduced (16-bit PCM) for the duration of the probe.
+        // TODO(position-fix): remove once the audio driver is decided.
+        MPVLib.setOptionString("ao", "opensles")
+
         MPVLib.init()
         mpvReady = true
 

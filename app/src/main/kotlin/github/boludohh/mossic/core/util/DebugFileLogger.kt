@@ -52,7 +52,7 @@ object DebugFileLogger {
      * app-start marker and in the adapter/controller init and connection
      * lines so a trace can prove which build produced it.
      */
-    const val INSTRUMENTATION_VERSION = "pos-debug-4"
+    const val INSTRUMENTATION_VERSION = "pos-debug-5"
 
     /** Trace file receiving the interleaved adapter and controller lines. */
     const val POSITION_TRACE_FILE = "position_trace.txt"
