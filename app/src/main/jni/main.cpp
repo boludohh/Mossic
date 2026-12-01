@@ -41,7 +41,13 @@ static void prepare_environment(JNIEnv *env, jobject appctx) {
     env->GetJavaVM(&g_vm);
     if (!g_vm)
         die("failed to get jvm");
-    av_jni_set_java_vm(g_vm, NULL);
+
+    // The return code matters: when libavcodec is built without CONFIG_JNI this
+    // function is a stub that returns AVERROR(ENOSYS) and registers nothing,
+    // which silently disables every mpv audio output that relies on JNI.
+    int jvm_result = av_jni_set_java_vm(g_vm, NULL);
+    if (jvm_result < 0)
+        ALOGE("av_jni_set_java_vm failed (%d); JNI-based mpv audio outputs will fail", jvm_result);
 
     if (global_appctx)
         env->DeleteGlobalRef(global_appctx);
