@@ -186,20 +186,35 @@ class MpvPlayerAdapter(
         // Disable Lua/JS scripts
         MPVLib.setOptionString("load-scripts", "no")
 
-        // Temporary diagnostic (Phase A probe): force the OpenSL ES audio
-        // driver instead of the default chain (audiotrack -> aaudio ->
-        // opensles). AAudio is the prime suspect for the frozen playback
-        // clock after seek / manual track change; OpenSL ES uses a
-        // completely different clock path and needs no JVM. Audio fidelity
-        // is temporarily reduced (16-bit PCM) for the duration of the probe.
-        // TODO(position-fix): remove once the audio driver is decided.
-        MPVLib.setOptionString("ao", "opensles")
+        // Audio output chain, in priority order: mpv tries each driver in turn
+        // and keeps the first one that initializes.
+        //
+        // - audiotrack: the mature Android output, with float PCM support. It
+        //   attaches its threads through libavcodec's JavaVM registry, so it
+        //   only works while FFmpeg is built with --enable-jni (see
+        //   third-party/mpv-android/buildscripts/scripts/ffmpeg.sh). Without
+        //   that flag av_jni_get_java_vm() always returns NULL and this driver
+        //   fails with "No Java virtual machine has been registered".
+        // - opensles: fallback for devices where AudioTrack cannot start.
+        //   Verified working, but limited to 16-bit PCM.
+        //
+        // AAudio is deliberately left out of the chain: on SM-A155M / Android 16
+        // its playback clock (time-pos and audio-pts) stops advancing after a
+        // seek or a manual track change while the audio keeps playing, which
+        // desynchronizes the whole position pipeline.
+        MPVLib.setOptionString("ao", "audiotrack,opensles")
+
+        // Temporary instrumentation: register the log observer before init() so
+        // messages emitted while mpv parses the options and initializes are not
+        // lost. The native event thread starts inside init() and can deliver
+        // buffered messages before this registration would otherwise run.
+        // TODO(position-fix): remove temporary MossicPosDebug instrumentation.
+        MPVLib.addLogObserver(logObserver)
 
         MPVLib.init()
         mpvReady = true
 
         MPVLib.addObserver(eventObserver)
-        MPVLib.addLogObserver(logObserver)
 
         // Observe the properties we need for state reporting.
         // NOTE: `time-pos` is intentionally NOT observed. Position is read
