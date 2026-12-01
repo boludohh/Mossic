@@ -67,7 +67,15 @@ args=(
 	--disable-{stripping,doc,programs}
 	--disable-vulkan
 
-	# Dropped compared to the previous build: MediaCodec/JNI hardware video,
+	# JNI is not a video feature and must survive the audio-only trim. It is the
+	# JavaVM registry of libavcodec (av_jni_set_java_vm / av_jni_get_java_vm).
+	# mpv reads that registry from misc/jni.c to attach its own threads, so
+	# without CONFIG_JNI the getter is a stub that always returns NULL, every
+	# JNI-based audio output fails with "No Java virtual machine has been
+	# registered", and mpv silently falls back to another audio output.
+	--enable-jni
+
+	# Dropped compared to the previous build: MediaCodec hardware video,
 	# dav1d (AV1), libxml2 (DASH) and mbedtls (TLS). Encoders, muxers and devices
 	# stay disabled because mpv only decodes here, and hwaccels are video-only.
 	--disable-{encoders,muxers,devices,hwaccels}
