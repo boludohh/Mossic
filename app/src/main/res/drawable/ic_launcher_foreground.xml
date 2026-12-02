@@ -1,33 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
+    
     <group
-        android:scaleX="0.0675"
-        android:scaleY="0.0675"
-        android:translateX="24.81"
-        android:translateY="21.60">
-
-        <!-- Small bar -->
-        <path
-            android:fillColor="#FF000000"
-            android:pathData="M153.75,431.25 C153.75,407.44 173.06,388.13 196.88,388.13 C220.69,388.13 240,407.44 240,431.25 L240,528.75 C240,552.56 220.69,571.88 196.88,571.88 C173.06,571.88 153.75,552.56 153.75,528.75 Z"/>
-
-        <!-- Medium bar -->
-        <path
-            android:fillColor="#FF000000"
-            android:pathData="M262.5,350.63 C262.5,326.81 281.81,305.63 305.63,305.63 C329.44,305.63 348.75,326.81 348.75,350.63 L348.75,609.38 C348.75,633.19 329.44,652.5 305.63,652.5 C281.81,652.5 262.5,633.19 262.5,609.38 Z"/>
-
-        <!-- Tall bar -->
-        <path
-            android:fillColor="#FF000000"
-            android:pathData="M371.25,258.75 C371.25,234.94 390.56,215.63 414.38,215.63 C438.19,215.63 457.5,234.94 457.5,258.75 L457.5,701.25 C457.5,725.06 438.19,744.38 414.38,744.38 C390.56,744.38 371.25,725.06 371.25,701.25 Z"/>
-
-        <!-- Rounded play mark with circular tip -->
-        <path
-            android:fillColor="#FF000000"
-            android:pathData="M483.75,269.44 A11.25,11.25 0 0 1 501.56,260.25 L711.19,411.56 A84.38,84.38 0 0 1 711.19,548.44 L501.56,699.75 A11.25,11.25 0 0 1 483.75,690.56 Z"/>
-    </group>
+        android:translateX="15.9"
+        android:translateY="16.17"
+        android:scaleX="0.06"
+        android:scaleY="0.06">
+        
+        <path android:pathData="M 320,550 L 276,700 L 397,244 C 411,190 454,160 511,161 C 582,162 632,203 640,268 L 662,590 L 739,286 C 753,233 789,205 831,229 C 875,254 899,290 904,346 L 928,540 L 958,439 C 971,397 1001,379 1031,395 C 1062,411 1077,442 1080,480 C 1079,490 1074,510 1066,532 L 1004,754 C 990,800 957,823 916,821 C 871,819 842,790 830,746 L 809,505 L 740,786 C 727,831 687,852 642,851 C 597,850 566,825 559,781 L 550,526 C 520,640 430,965 411,1024 C 396,1076 359,1101 306,1101 C 246,1101 204,1068 194,1018 C 190,985 200,940 220,884 L 320,550 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="0"
+                    android:startY="0"
+                    android:endX="1"
+                    android:endY="0"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#FF00C7C7" />
+                    <item android:offset="0.52" android:color="#FF35D9D8" />
+                    <item android:offset="1" android:color="#FFB8F0EE" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </g>
 </vector>
