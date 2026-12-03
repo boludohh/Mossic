@@ -43,9 +43,11 @@ import kotlin.math.max
  * - Items with missing or empty file paths are mapped to `file:///dev/null`
  *   placeholders so that the mpv playlist size always matches [currentPlaylist].
  *   This keeps `playlist-play-index` aligned with the Media3 timeline.
- * - Playlist rebuilds use [clearMpvPlaylistCompletely] to ensure the mpv playlist
- *   is fully empty before appending new entries, preventing index desync caused
- *   by `playlist-clear` preserving the currently playing entry.
+ * - Playlist rebuilds use [clearMpvPlaylistCompletely] which issues a single
+ *   `stop` command: mpv empties the playlist and sets `stop_play = PT_STOP`
+ *   (not `PT_NEXT_ENTRY`), so no ghost track is auto-started during the
+ *   rebuild. The `idle-active` observer's live-read guard filters the
+ *   transient idle state that `stop` produces while the rebuild is in flight.
  * - Library updates that leave the loadable paths unchanged never touch mpv, and
  *   a rebuild never starts playback while the engine is idle: preparing the queue
  *   must not open a track the user did not select.
@@ -771,25 +773,24 @@ class MpvPlayerAdapter(
     private fun List<MediaItem>.loadablePaths(): List<String?> = map { it.loadablePath() }
 
     /**
-     * Clears the mpv playlist completely, including the currently playing entry.
+     * Empties the mpv playlist completely without auto-starting any track.
      *
-     * mpv's `playlist-clear` command removes all entries except the one currently
-     * playing. To ensure the playlist is fully empty before rebuilding, this
-     * function:
-     * 1. Executes `playlist-clear` to remove all but the current entry.
-     * 2. Queries `playlist-pos` to check if a current entry still exists.
-     * 3. If it does, executes `playlist-remove current` to delete it.
+     * A single `stop` command replaces the previous `playlist-clear` +
+     * `playlist-remove current` pair. mpv's `stop` (without the
+     * `keep-playlist` flag) calls `playlist_clear()` which empties the
+     * entire playlist, and sets `stop_play = PT_STOP` — not `PT_NEXT_ENTRY`.
+     * This means mpv goes idle without opening any file, eliminating the
+     * ghost track that `playlist-remove current` used to trigger (the
+     * "Opening failed or was aborted" entries in the trace).
      *
-     * After this function returns, the mpv playlist is guaranteed to be empty,
-     * so subsequent `loadfile append` and `playlist-play-index` commands will
-     * target the correct indices.
+     * The transient `idle-active=true` that `stop` produces is filtered by
+     * the `idle-active` observer's live-read guard: by the time the looper
+     * processes the observer callback, the rebuild has already appended new
+     * entries and selected a current index, so `idle-active` is back to
+     * `false` and the guard discards the stale payload.
      */
     private fun clearMpvPlaylistCompletely() {
-        mpvCommand("playlist-clear")
-        val currentPos = MPVLib.getPropertyInt("playlist-pos")
-        if (currentPos != null && currentPos >= 0) {
-            mpvCommand("playlist-remove", "current")
-        }
+        mpvCommand("stop")
     }
 
     /**
