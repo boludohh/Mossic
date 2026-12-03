@@ -189,6 +189,18 @@ class MpvPlayerAdapter(
         // Disable Lua/JS scripts
         MPVLib.setOptionString("load-scripts", "no")
 
+        // Never scan the media directory for companion files. By default mpv
+        // enumerates the whole folder of every file it opens looking for
+        // external subtitles / audio / cover art. On Android that directory
+        // goes through the FUSE layer, and the first (cold) enumeration of the
+        // music folder dominated the time between opening a file and hearing
+        // it. mpv gates the whole scan behind this option: loadfile.c returns
+        // before calling find_external_files() when it is disabled.
+        // Mossic is audio-only (video=no, audio-display=no) and never adds
+        // external tracks, so the scan could not produce a usable result
+        // anyway: loadfile.c drops external audio when there is no video track.
+        MPVLib.setOptionString("autoload-files", "no")
+
         // Audio output chain, in priority order: mpv tries each driver in turn
         // and keeps the first one that initializes.
         //
