@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -199,8 +200,8 @@ fun NowPlayingScreen(
                                 addRoundRect(
                                     RoundRect(
                                         left = inset,
-                                        top = inset,
                                         right = size.width - inset,
+                                        top = inset,
                                         bottom = size.height - inset,
                                         cornerRadius = CornerRadius(cornerRadiusPx - inset)
                                     )
@@ -560,6 +561,17 @@ private fun NowPlayingSeekBar(
     val density = LocalDensity.current
     val fraction = progress.coerceIn(0f, 1f)
 
+    // The gesture detectors below run inside pointerInput(barWidthPx), which
+    // only restarts when the measured width changes. Since the width is
+    // constant, capturing the callbacks directly would permanently freeze the
+    // PlayerUiState they close over: after a track change the committed seek
+    // would still be computed with the previous track's duration, while the
+    // scrub label (recomputed in the composable body) shows the correct time.
+    // Reading them through rememberUpdatedState always invokes the latest
+    // lambda without restarting the gesture detectors.
+    val currentOnScrub by rememberUpdatedState(onScrub)
+    val currentOnScrubFinished by rememberUpdatedState(onScrubFinished)
+
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -571,8 +583,8 @@ private fun NowPlayingSeekBar(
                         if (barWidthPx <= 0f) return@detectTapGestures
                         val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
                         lastFraction = f
-                        onScrub(f)
-                        onScrubFinished(f)
+                        currentOnScrub(f)
+                        currentOnScrubFinished(f)
                     }
                 }
                 .pointerInput(barWidthPx) {
@@ -581,17 +593,17 @@ private fun NowPlayingSeekBar(
                             if (barWidthPx <= 0f) return@detectHorizontalDragGestures
                             val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
                             lastFraction = f
-                            onScrub(f)
+                            currentOnScrub(f)
                         },
                         onHorizontalDrag = { change, _ ->
                             if (barWidthPx <= 0f) return@detectHorizontalDragGestures
                             change.consume()
                             val f = (change.position.x / barWidthPx).coerceIn(0f, 1f)
                             lastFraction = f
-                            onScrub(f)
+                            currentOnScrub(f)
                         },
-                        onDragEnd = { onScrubFinished(lastFraction) },
-                        onDragCancel = { onScrubFinished(lastFraction) }
+                        onDragEnd = { currentOnScrubFinished(lastFraction) },
+                        onDragCancel = { currentOnScrubFinished(lastFraction) }
                     )
                 },
             contentAlignment = Alignment.Center
