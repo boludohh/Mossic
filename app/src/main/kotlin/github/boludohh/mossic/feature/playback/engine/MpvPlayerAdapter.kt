@@ -46,6 +46,9 @@ import kotlin.math.max
  * - Playlist rebuilds use [clearMpvPlaylistCompletely] to ensure the mpv playlist
  *   is fully empty before appending new entries, preventing index desync caused
  *   by `playlist-clear` preserving the currently playing entry.
+ * - Library updates that leave the loadable paths unchanged never touch mpv, and
+ *   a rebuild never starts playback while the engine is idle: preparing the queue
+ *   must not open a track the user did not select.
  *
  * ## Threading
  * All mutable state is touched only from the player Looper.
@@ -444,6 +447,7 @@ class MpvPlayerAdapter(
     private fun applyLibraryUpdate(library: List<MediaItem>) {
         val currentItem = currentPlaylist.getOrNull(currentIndex)
         val currentId = currentItem?.mediaId
+        val previousPaths = currentPlaylist.loadablePaths()
 
         var target: List<MediaItem> = if (currentQueueId == QUEUE_LIBRARY) {
             library
@@ -466,7 +470,14 @@ class MpvPlayerAdapter(
         val newIndex = if (currentId != null) target.indexOfFirst { it.mediaId == currentId } else -1
         currentIndex = (if (newIndex >= 0) newIndex else 0).coerceIn(0, max(0, target.size - 1))
 
-        reloadMpvPlaylist()
+        // mpv only cares about the file paths and their order. A library
+        // emission that changes metadata alone must not rebuild the engine
+        // playlist: doing so restarted the current track from zero and, while
+        // the engine was idle, opened a track the user never selected.
+        if (target.loadablePaths() != previousPaths) {
+            val sameTrack = currentId != null && target.getOrNull(currentIndex)?.mediaId == currentId
+            reloadMpvPlaylist(preservePosition = sameTrack)
+        }
         publishPositionImmediately("library_update")
     }
 
@@ -515,7 +526,7 @@ class MpvPlayerAdapter(
         newList.addAll(at, mediaItems)
         currentPlaylist = newList
         if (oldSize > 0 && at <= currentIndex) currentIndex += mediaItems.size
-        reloadMpvPlaylist()
+        reloadMpvPlaylist(preservePosition = true)
         publishPositionImmediately("add_items")
         return Futures.immediateVoidFuture()
     }
@@ -545,11 +556,13 @@ class MpvPlayerAdapter(
                 stopPositionPolling("queue_emptied")
             } else {
                 currentIndex = from.coerceIn(0, newList.size - 1)
-                reloadMpvPlaylist()
+                // A different track now occupies the current index: its
+                // position must start at zero, not inherit the removed one.
+                reloadMpvPlaylist(preservePosition = false)
             }
         } else {
             if (currentIndex >= to) currentIndex -= (to - from)
-            reloadMpvPlaylist()
+            reloadMpvPlaylist(preservePosition = true)
         }
 
         publishPositionImmediately("remove_items")
@@ -576,7 +589,7 @@ class MpvPlayerAdapter(
         if (currentId != null) {
             currentIndex = newList.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
         }
-        reloadMpvPlaylist()
+        reloadMpvPlaylist(preservePosition = true)
         publishPositionImmediately("move_items")
         return Futures.immediateVoidFuture()
     }
@@ -739,6 +752,13 @@ class MpvPlayerAdapter(
     }
 
     /**
+     * Loadable paths in playlist order. This is the only part of a MediaItem
+     * list that mpv reproduces, so comparing two of these tells whether the
+     * engine playlist actually needs to be rebuilt.
+     */
+    private fun List<MediaItem>.loadablePaths(): List<String?> = map { it.loadablePath() }
+
+    /**
      * Clears the mpv playlist completely, including the currently playing entry.
      *
      * mpv's `playlist-clear` command removes all entries except the one currently
@@ -789,17 +809,30 @@ class MpvPlayerAdapter(
     }
 
     /**
-     * Rebuilds the mpv playlist from [currentPlaylist] after an additive
-     * or structural change (add / remove / move / library update).
+     * Rebuilds the mpv playlist from [currentPlaylist] after a structural
+     * change (add / remove / move / library update).
      *
      * Same placeholder strategy as [syncPlaylistToMpv] to keep indices
      * aligned between the Kotlin playlist and the mpv playlist.
      *
-     * If the player was paused before the rebuild, it remains paused after
-     * selecting the new index to avoid unexpected playback resumption.
+     * Playback is only resumed when mpv already had a current entry. A library
+     * update that arrives while the engine is idle is just preparing the queue:
+     * selecting an index there would open a track the user never asked for.
+     *
+     * @param preservePosition true when the current item is still the same
+     *   track after the change, so its position must survive the rebuild.
+     *   false when a different track now occupies the current index.
      */
-    private fun reloadMpvPlaylist() {
+    private fun reloadMpvPlaylist(preservePosition: Boolean) {
         if (!mpvReady) return
+
+        val hadCurrentEntry = (MPVLib.getPropertyInt("playlist-pos") ?: -1) >= 0
+        val resumePositionMs = if (preservePosition && hadCurrentEntry) {
+            val raw = MPVLib.getPropertyDouble("time-pos")
+            if (raw != null && raw.isFinite() && raw > 0.0) (raw * 1000.0).toLong() else 0L
+        } else {
+            0L
+        }
         val wasPaused = !currentPlayWhenReady
 
         clearMpvPlaylistCompletely()
@@ -808,12 +841,15 @@ class MpvPlayerAdapter(
             val path = item.loadablePath()
             mpvCommand("loadfile", path ?: PLACEHOLDER_URI, "append")
         }
-        if (currentIndex in currentPlaylist.indices) {
-            mpvCommand("playlist-play-index", currentIndex.toString())
-        }
 
-        if (wasPaused) {
-            mpvCommand("set", "pause", "yes")
+        if (hadCurrentEntry && currentIndex in currentPlaylist.indices) {
+            mpvCommand("playlist-play-index", currentIndex.toString())
+            if (resumePositionMs > 0L) {
+                mpvCommand("seek", (resumePositionMs / 1000.0).toString(), "absolute")
+            }
+            if (wasPaused) {
+                mpvCommand("set", "pause", "yes")
+            }
         }
     }
 
@@ -879,6 +915,12 @@ class MpvPlayerAdapter(
             }
             "idle-active" -> {
                 if (value) {
+                    // The payload can be stale: rebuilding the playlist empties
+                    // it for an instant and queues idle-active=true, but
+                    // playback is already restored by the time this runs.
+                    // Confirm against the live property so an internal rebuild
+                    // is never reported as the end of the queue.
+                    if (MPVLib.getPropertyBoolean("idle-active") != true) return
                     stopPositionPolling("idle_active")
                     if (currentPlayWhenReady) {
                         // mpv ran out of playlist entries; mirror that state.
