@@ -24,7 +24,7 @@ extern "C" {
     jni_func(void, init);
     jni_func(void, destroy);
 
-    jni_func(jint, command, jobjectArray jarray);
+    jni_func(void, command, jobjectArray jarray);
 };
 
 JavaVM *g_vm;
@@ -110,7 +110,7 @@ jni_func(void, destroy) {
     g_mpv = NULL;
 }
 
-jni_func(jint, command, jobjectArray jarray) {
+jni_func(void, command, jobjectArray jarray) {
     CHECK_MPV_INIT();
 
     jstring strings[64] = {0};
@@ -124,17 +124,10 @@ jni_func(jint, command, jobjectArray jarray) {
         arguments[i] = env->GetStringUTFChars(strings[i], NULL);
     }
 
-    // Temporary instrumentation: surface the mpv error code to Kotlin so
-    // failed commands can be traced (0 on success, negative on error).
-    // TODO(position-fix): revert to a void return if no longer needed.
-    int result = mpv_command(g_mpv, arguments);
-    if (result < 0 && len > 0)
-        ALOGE("mpv_command(%s) returned error %s", arguments[0], mpv_error_string(result));
+    mpv_command(g_mpv, arguments);
 
     for (jsize i = 0; i < len; ++i) {
         env->ReleaseStringUTFChars(strings[i], arguments[i]);
         env->DeleteLocalRef(strings[i]);
     }
-
-    return result;
 }

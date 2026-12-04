@@ -1,7 +1,6 @@
 package github.boludohh.mossic
 
 import android.app.Application
-import github.boludohh.mossic.core.util.DebugFileLogger
 import dagger.hilt.android.HiltAndroidApp
 
 /**
@@ -13,16 +12,12 @@ import dagger.hilt.android.HiltAndroidApp
  * annotations of each class), so they are injected by constructor or field
  * instead of being requested from this class.
  *
- * This class holds no state. It only initializes the temporary debug file
- * logger, which appends an app-start marker so a trace file can prove the
- * installed APK contains the current instrumentation.
+ * This class holds no state.
  */
 @HiltAndroidApp
 class TwedMusicApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // TODO(position-fix): remove temporary debug file logging.
-        DebugFileLogger.init(this)
     }
 }
