@@ -77,7 +77,7 @@ jobs:
           done
 
           for d in mbedtls dav1d ffmpeg freetype2 fribidi harfbuzz unibreak \
-                   libxml2 fontconfig libass lua libplacebo curl mpv; do
+                   libxml2 fontconfig libass lua libplacebo curl rubberband mpv; do
             if [ ! -f "$BUILDSCRIPTS/scripts/$d.sh" ]; then
               echo "MISSING: $BUILDSCRIPTS/scripts/$d.sh"
               missing=1
@@ -303,6 +303,7 @@ jobs:
             echo "mbedtls=$v_mbedtls"
             echo "curl=$v_curl"
             echo "unibreak=$v_unibreak"
+            echo "rubberband=$v_rubberband"
           } > "$OUT/BUILD-INFO.txt"
 
           ( cd "$OUT" && sha256sum ./*.so > SHA256SUMS.txt )
