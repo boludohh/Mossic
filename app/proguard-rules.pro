@@ -22,17 +22,9 @@
 
 
 # ---------------------------------------------------------------------------
-# Reglas para TwedMediaInfo (JNI + API pública)
-# ---------------------------------------------------------------------------
--keep class com.twedmediainfo.android.** { *; }
--keepclassmembers class com.twedmediainfo.android.** { *; }
--keep class com.twedmediainfo.android.internal.** { *; }
--keepclassmembers class com.twedmediainfo.android.internal.** { *; }
-
-# ---------------------------------------------------------------------------
 # libmpv JNI bridge (mpv-android)
-# Los símbolos JNI en libplayer.so codifican el nombre exacto del paquete
-# is.xyz.mpv. Si R8 renombra estas clases, el enlace nativo se rompe.
+# JNI symbols in libplayer.so encode the exact package name is.xyz.mpv.
+# If R8 renames these classes, native linkage breaks.
 # ---------------------------------------------------------------------------
 -keep class is.xyz.mpv.** { *; }
 -keep interface is.xyz.mpv.** { *; }

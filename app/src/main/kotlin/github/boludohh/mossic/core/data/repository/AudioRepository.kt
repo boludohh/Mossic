@@ -8,15 +8,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.provider.MediaStore
-import github.boludohh.mossic.core.audio.SupportedAudioFormats
 import github.boludohh.mossic.core.datastore.AppPreferences
 import github.boludohh.mossic.core.database.AppDatabase
 import github.boludohh.mossic.core.database.SongEntity
 import com.simplecityapps.ktaglib.KTagLib
-import com.twedmediainfo.android.StreamKind
-import com.twedmediainfo.android.TwedMediaInfo
-import com.twedmediainfo.android.parameters.Audio
-import com.twedmediainfo.android.parameters.General
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,94 +30,88 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Orquesta el escaneo y sincronización de la biblioteca musical.
+ * Orchestrates scanning and synchronization of the music library.
  *
- * \## Fuentes de datos
- * - **MediaStore**: descubre archivos de audio del dispositivo
- *   (`IS_MUSIC != 0`). Es la fuente primaria de `id`, `path`,
- *   `duration`, `dateAdded` y valores de respaldo para `title`/`artist`.
- *   El centinela `MediaStore.UNKNOWN_STRING` (`"<unknown>"`) se
- *   normaliza a vacío aquí (ver [orBlankIfUnknown]), de modo que las
- *   canciones sin tags llegan a la capa de UI con el título y el
- *   artista en blanco, donde se muestran con los fallbacks
- *   localizados ("Unknown Track", "Unknown Artist").
- * - **TwedMediaInfo**: filtro de códec/contenedor en todo el ciclo de
- *   escaneo (completo, incremental y ContentObserver). Solo se indexan
- *   formatos incluidos en la lista permitida de Mossic
- *   (ver [SupportedAudioFormats]).
- * - **KTagLib**: extracción de metadatos de usuario (título, artista,
- *   álbum, etc.) con TagLib 2.3.2. Tiene prioridad sobre MediaStore;
- *   si no devuelve valor, se usa el de MediaStore (ya normalizado).
- *   Ya no actúa como validador de formato (esa responsabilidad es de
- *   TwedMediaInfo).
- * - **CoverRepository**: extracción y guardado de la portada
- *   embebida en el mismo pipeline, junto con los metadatos.
- * - **Room**: caché reconstruible (ver AppDatabase).
- * - **DataStore (AppPreferences)**: timestamp del último escaneo
- *   (`last_scan_seconds`), usado por el mecanismo incremental.
+ * ## Data sources
+ * - **MediaStore**: discovers audio files on the device
+ *   (`IS_MUSIC != 0`). It is the primary source of `id`, `path`,
+ *   `duration`, `dateAdded` and fallback values for `title`/`artist`.
+ *   The `MediaStore.UNKNOWN_STRING` sentinel (`"<unknown>"`) is
+ *   normalized to blank here (see [orBlankIfUnknown]), so tracks
+ *   without tags reach the UI layer with blank title and artist,
+ *   where the localized fallback labels are applied.
+ * - **KTagLib**: user metadata extraction (title, artist, album, etc.)
+ *   with TagLib 2.3.2. Takes priority over MediaStore; when it returns
+ *   no value, the already-normalized MediaStore value is used. It is
+ *   not a format validator: files whose tags cannot be read are still
+ *   indexed using the MediaStore fallbacks.
+ * - **CoverRepository**: embedded cover extraction and storage in the
+ *   same pipeline as the metadata.
+ * - **Room**: rebuildable cache (see AppDatabase).
+ * - **DataStore (AppPreferences)**: last-scan timestamp
+ *   (`last_scan_seconds`), used by the incremental mechanism.
  *
- * \## Tres mecanismos de sincronización
+ * There is no container/codec allowlist: any file MediaStore
+ * classifies as music is eligible regardless of its format. The only
+ * content gate is the minimum duration ([minDurationMs]), measured
+ * from the MediaStore `DURATION` column; files whose duration is
+ * reported as 0 are excluded by that gate.
  *
- * 1. **Escaneo completo inicial** (`syncIfNeeded`): si Room está
- *    vacío (primera apertura o después de reinstalar), se corre
- *    `observeSongBatches()` una sola vez. Al terminar se guarda
- *    el timestamp actual en DataStore.
+ * ## Three synchronization mechanisms
  *
- * 2. **Re-escaneo incremental al volver a primer plano**
- *    (`incrementalScanIfDue`): lee el timestamp guardado y consulta
- *    MediaStore filtrando por `DATE_ADDED > ts` (nuevos archivos)
- *    **y** `DATE_MODIFIED > ts` (archivos ya indexados cuyas
- *    etiquetas cambiaron). Después de procesar, actualiza el
- *    timestamp al momento actual. Tiene un throttling de
- *    [INCREMENTAL_SCAN_MIN_INTERVAL_MS] (30s) para evitar re-escaneos
- *    frecuentes cuando el usuario cambia rápidamente entre apps.
+ * 1. **Initial full scan** (`syncIfNeeded`): if Room is empty (first
+ *    launch or after reinstall), `observeSongBatches()` runs once.
+ *    When it finishes, the current timestamp is stored in DataStore.
  *
- * 3. **ContentObserver con debounce de 1.5s**: se registra sobre
- *    `MediaStore.Audio.Media.EXTERNAL_CONTENT_URI`. Ante una
- *    ráfaga de avisos (por ejemplo, descarga de varias canciones
- *    seguidas) se cancela y reprograma un re-escaneo incremental,
- *    de modo que se ejecuta **una sola vez** al terminar la
- *    ráfaga. Cubre el caso de música agregada con la app abierta.
- *    **No tiene throttling** porque el ContentObserver ya aplica
- *    su propio debounce y es crítico detectar cambios en caliente.
+ * 2. **Incremental re-scan on return to foreground**
+ *    (`incrementalScanIfDue`): reads the stored timestamp and queries
+ *    MediaStore filtering by `DATE_ADDED > ts` (new files) **and**
+ *    `DATE_MODIFIED > ts` (already indexed files whose tags changed).
+ *    After processing, the timestamp is updated to the current time.
+ *    Throttled by [incrementalScanMinIntervalMs] (30s) to avoid
+ *    frequent re-scans when the user switches apps rapidly.
  *
- * \## Detección de eliminaciones externas
+ * 3. **ContentObserver with 1.5s debounce**: registered on
+ *    `MediaStore.Audio.Media.EXTERNAL_CONTENT_URI`. On a burst of
+ *    notifications (e.g. several songs downloaded in a row), the
+ *    pending incremental re-scan is cancelled and rescheduled so it
+ *    runs **once** after the burst ends. Covers music added while the
+ *    app is open. **Unthrottled** because the observer already applies
+ *    its own debounce and detecting hot changes is critical.
  *
- * Al final de cada sync, se obtiene un snapshot de la tabla y se
- * borran en batch las filas cuyo `path` ya no existe en disco
- * (`File(path).exists() == false`). **Junto con cada fila se
- * elimina también su archivo de portada** en `CoverRepository`,
- * de modo que nunca quedan imágenes huérfanas.
+ * ## External deletion detection
  *
- * \## Pipeline por archivo (orden estricto)
+ * At the end of every sync, a snapshot of the table is taken and rows
+ * whose `path` no longer exists on disk are deleted in batches
+ * (`File(path).exists() == false`). **Each row's cover file is also
+ * removed** through `CoverRepository`, so no orphan images remain.
  *
- * 1. Filtro fantasma: path nulo o `File(path)` inexistente.
- * 2. Duración mínima: 30.000 ms (descarta tonos y notificaciones).
- * 3. Filtro de códec con TwedMediaInfo + [SupportedAudioFormats]:
- *    si el contenedor/códec no está permitido, se descarta.
- * 4. Extracción KTagLib con FileDescriptor (solo metadatos de usuario).
- *    - Si KTagLib no puede leer tags, se usan los valores de MediaStore
- *      (ya normalizados sin centinelas).
- * 5. Extracción y guardado de portada (idempotente):
- *    `CoverRepository.extractAndSaveCover(path)`. Si el archivo
- *    ya existe en disco, no hace nada.
- * 6. Construcción de [SongEntity].
- * 7. Emisión en lotes de 300 (no acumular toda la biblioteca en
- *    memoria antes de insertar).
+ * ## Per-file pipeline (strict order)
  *
- * Todo el trabajo corre con prioridad BACKGROUND y en
- * `Dispatchers.IO`.
+ * 1. Ghost filter: null path or missing `File(path)`.
+ * 2. Minimum duration: 5,000 ms (discards ringtones and notifications).
+ * 3. KTagLib extraction via FileDescriptor (user metadata only).
+ *    - If KTagLib cannot read tags, the normalized MediaStore values
+ *      are used.
+ * 4. Cover extraction and storage (idempotent):
+ *    `CoverRepository.extractAndSaveCover(path)`. If the file already
+ *    exists on disk, nothing is done.
+ * 5. [SongEntity] construction.
+ * 6. Emission in batches of 300 (never accumulate the whole library
+ *    in memory before inserting).
+ *
+ * All work runs at BACKGROUND priority on `Dispatchers.IO`.
  */
 @Singleton
 class AudioRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: AppDatabase,
     private val preferences: AppPreferences,
-    /** Repositorio de portadas (singleton compartido): extracción inline y limpieza. */
+    /** Shared singleton cover repository: inline extraction and cleanup. */
     private val coverRepository: CoverRepository
 ) {
 
-    /** Lista reactiva de canciones ordenadas por título (dominio). */
+    /** Reactive list of songs ordered by title (domain layer). */
     val songs: Flow<List<github.boludohh.mossic.core.model.Song>> =
         database.songDao().getAll().map { entities -> entities.map { it.toSong() } }
 
@@ -130,47 +119,51 @@ class AudioRepository @Inject constructor(
     private val contentResolver: ContentResolver = context.contentResolver
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** Scope dedicado al observer y tareas de fondo de larga vida. */
+    /** Dedicated scope for the observer and long-lived background work. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Job del debounce del ContentObserver (cancelable). */
+    /** Cancelable debounce job for the ContentObserver. */
     private var debounceJob: Job? = null
 
-    /** Debounce en milisegundos antes de reaccionar a un cambio de MediaStore. */
+    /** Debounce in milliseconds before reacting to a MediaStore change. */
     private val debounceMillis = 1500L
 
-    /** Duración mínima aceptada para una canción (descarta tonos/notifs). */
-    private val minDurationMs = 30_000L
+    /**
+     * Minimum accepted track duration in milliseconds (discards
+     * ringtones/notifications). Fixed default for now; a future
+     * settings feature will make it user-configurable.
+     */
+    private val minDurationMs = 5_000L
 
-    /** Tamaño de cada lote de inserción en Room. */
+    /** Room insertion batch size. */
     private val batchSize = 300
 
     /**
-     * Intervalo mínimo entre dos llamadas consecutivas de
-     * [incrementalScanIfDue] en milisegundos. Evita que cambios
-     * rápidos entre apps (ej: volver a la app tras 5s) desencadenen
-     * re-escaneos innecesarios. El ContentObserver sigue sin
-     * throttling para no perder cambios en caliente.
+     * Minimum interval in milliseconds between two consecutive
+     * [incrementalScanIfDue] calls. Prevents rapid app switches (e.g.
+     * returning to the app after 5s) from triggering unnecessary
+     * re-scans. The ContentObserver stays unthrottled so hot changes
+     * are not missed.
      */
     private val incrementalScanMinIntervalMs = 30_000L
 
-    /** Timestamp (ms del reloj del sistema) del último incrementalScan ejecutado. */
+    /** System-clock timestamp (ms) of the last executed incrementalScan. */
     private var lastIncrementalScanTimeMs: Long = 0L
 
-    /** Instancia de KTagLib para extracción de metadatos de usuario. */
+    /** KTagLib instance for user metadata extraction. */
     private val kTagLib = KTagLib()
 
     // =========================================================================
-    // API pública
+    // Public API
     // =========================================================================
 
     /**
-     * Búsqueda reactiva de canciones por coincidencia parcial en
-     * título, artista o álbum. Usado por la pantalla de búsqueda global.
+     * Reactive song search by partial match on title, artist or album.
+     * Used by the global search screen.
      *
-     * @param query Texto de búsqueda (sin wildcards; se añaden aquí).
-     * @return Flow reactivo que se re-emite cuando cambia la query
-     *         o cuando la tabla songs cambia (nuevas canciones, etc.).
+     * @param query Search text (no wildcards; they are added here).
+     * @return Reactive flow that re-emits when the query changes or
+     *         when the songs table changes (new tracks, etc.).
      */
     fun searchSongs(query: String): Flow<List<github.boludohh.mossic.core.model.Song>> {
         val pattern = "%${query.trim()}%"
@@ -178,13 +171,12 @@ class AudioRepository @Inject constructor(
     }
 
     /**
-     * Ejecuta un escaneo completo si Room está vacío. Es la
-     * llamada típica desde la Splash (LoadingScreen) en la
-     * primera apertura.
+     * Runs a full scan if Room is empty. Typical call from the splash
+     * (LoadingScreen) on first launch.
      *
-     * @return Flow que emite lotes de [SongEntity] mientras se
-     *         van insertando; útil para mostrar progreso. Se
-     *         completa cuando termina el escaneo.
+     * @return Flow that emits [SongEntity] batches as they are
+     *         inserted; useful for progress display. Completes when
+     *         the scan finishes.
      */
     fun syncIfNeeded(): Flow<List<SongEntity>> = flow {
         val currentCount = songDao.count()
@@ -199,11 +191,10 @@ class AudioRepository @Inject constructor(
     }.flowOn(Dispatchers.IO)
 
     /**
-     * Escaneo incremental: nuevos archivos (`DATE_ADDED`) y
-     * modificados (`DATE_MODIFIED`) desde el último timestamp.
-     * Se llama desde el ContentObserver con debounce de 1.5s para
-     * cubrir cambios en caliente. **No aplica throttling** porque
-     * el observer ya agrupa ráfagas.
+     * Incremental scan: new (`DATE_ADDED`) and modified
+     * (`DATE_MODIFIED`) files since the last timestamp. Called from
+     * the ContentObserver with a 1.5s debounce to cover hot changes.
+     * **Unthrottled** because the observer already groups bursts.
      */
     suspend fun incrementalScan() {
         val lastScan = preferences.lastScanSeconds.first() ?: 0L
@@ -216,32 +207,32 @@ class AudioRepository @Inject constructor(
     }
 
     /**
-     * Escaneo incremental con throttling de [incrementalScanMinIntervalMs]
-     * (30s). Si no ha pasado suficiente tiempo desde el último
-     * incrementalScan, retorna inmediatamente sin hacer nada.
-     * Diseñado para [MainActivity.onStart], donde la app vuelve
-     * a primer plano frecuentemente y no queremos escanear en
-     * cada cambio rápido de app.
+     * Incremental scan throttled by [incrementalScanMinIntervalMs]
+     * (30s). If not enough time has passed since the last
+     * incrementalScan, returns immediately without doing anything.
+     * Designed for [MainActivity.onStart], where the app returns to
+     * the foreground frequently and we do not want to scan on every
+     * rapid app switch.
      *
-     * Si el usuario agregó música con la app cerrada, el scan
-     * se ejecutará la próxima vez que pase el intervalo. Si agregó
-     * música con la app abierta, el ContentObserver la detecta
-     * inmediatamente (usa [incrementalScan] sin throttling).
+     * If the user added music with the app closed, the scan runs the
+     * next time the interval elapses. If music was added with the app
+     * open, the ContentObserver detects it immediately (uses
+     * [incrementalScan] without throttling).
      */
     suspend fun incrementalScanIfDue() {
         val now = System.currentTimeMillis()
         val elapsed = now - lastIncrementalScanTimeMs
         if (lastIncrementalScanTimeMs > 0 && elapsed < incrementalScanMinIntervalMs) {
-            // Dentro del intervalo: no hacer nada
+            // Within the interval: do nothing
             return
         }
         incrementalScan()
     }
 
     /**
-     * Registra el ContentObserver sobre MediaStore. Llamar desde
-     * el onCreate de la Activity principal (o donde se desee
-     * detectar cambios en tiempo real).
+     * Registers the ContentObserver on MediaStore. Call from the main
+     * Activity's onCreate (or wherever real-time change detection is
+     * desired).
      */
     fun registerContentObserver() {
         contentResolver.registerContentObserver(
@@ -252,8 +243,8 @@ class AudioRepository @Inject constructor(
     }
 
     /**
-     * Desregistra el ContentObserver. Llamar desde onDestroy de
-     * la Activity principal.
+     * Unregisters the ContentObserver. Call from the main Activity's
+     * onDestroy.
      */
     fun unregisterContentObserver() {
         debounceJob?.cancel()
@@ -261,17 +252,18 @@ class AudioRepository @Inject constructor(
     }
 
     // =========================================================================
-    // Núcleo del escaneo
+    // Scan core
     // =========================================================================
 
     /**
-     * Flow de lotes de canciones obtenidas de MediaStore,
-     * filtradas por códec con TwedMediaInfo y enriquecidas con
-     * KTagLib (tags) y extracción de portada.
+     * Flow of song batches obtained from MediaStore, enriched with
+     * KTagLib (tags) and cover extraction. No format filtering is
+     * applied: any audio file MediaStore reports as music is eligible
+     * as long as it meets the minimum duration.
      *
-     * @param isFull true = escaneo completo (sin filtros de tiempo).
-     * @param sinceSeconds timestamp epoch en segundos; sólo se
-     *        usan si [isFull] es false.
+     * @param isFull true = full scan (no time filters).
+     * @param sinceSeconds epoch timestamp in seconds; only used when
+     *        [isFull] is false.
      */
     private fun observeSongBatches(
         isFull: Boolean,
@@ -301,134 +293,107 @@ class AudioRepository @Inject constructor(
 
         val batch = ArrayList<SongEntity>(batchSize)
 
-        // Una sola instancia de MediaInfo por lote de escaneo.
-        // closeFile() entre archivos; close() al terminar el cursor.
-        TwedMediaInfo().use { mediaInfo ->
-            contentResolver.query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                selectionArgs,
-                "${MediaStore.Audio.Media.DISPLAY_NAME} ASC"
-            )?.use { cursor ->
-                val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                val titleIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                val artistIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                val albumIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-                val durationIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-                val dataIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
-                val displayNameIndex =
-                    cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-                val dateAddedIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+        contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            "${MediaStore.Audio.Media.DISPLAY_NAME} ASC"
+        )?.use { cursor ->
+            val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val durationIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val dataIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+            val displayNameIndex =
+                cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val dateAddedIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
 
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(idIndex)
-                    val path = cursor.getString(dataIndex).orEmpty()
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idIndex)
+                val path = cursor.getString(dataIndex).orEmpty()
 
-                    // Valores de respaldo de MediaStore, ya normalizados:
-                    // - title/artist: si están en blanco o son el centinela
-                    //   MediaStore.UNKNOWN_STRING ("<unknown>"), se
-                    //   convierten en vacío para que la capa de UI aplique
-                    //   los fallbacks localizados ("Unknown Track", etc.).
-                    // - title: NO cae al DISPLAY_NAME para que la ausencia
-                    //   de tag se muestre como "Unknown Track" en la UI; el
-                    //   nombre real del archivo solo se consulta en la
-                    //   pantalla de info extendida de la pista.
-                    val mediaStoreTitle = cursor.getString(titleIndex).orEmpty().orBlankIfUnknown()
-                    val mediaStoreArtist = cursor.getString(artistIndex).orEmpty().orBlankIfUnknown()
-                    val mediaStoreAlbum = cursor.getString(albumIndex).orEmpty()
-                    val durationMs = cursor.getLong(durationIndex)
-                    val dateAdded = cursor.getLong(dateAddedIndex)
+                // Normalized MediaStore fallback values:
+                // - title/artist: blank values or the
+                //   MediaStore.UNKNOWN_STRING sentinel ("<unknown>")
+                //   become empty strings so the UI layer applies its
+                //   localized fallbacks.
+                // - title: does NOT fall back to DISPLAY_NAME, so a
+                //   missing tag is shown as the localized unknown-track
+                //   fallback; the real file name is only queried on the
+                //   track's extended info screen.
+                val mediaStoreTitle = cursor.getString(titleIndex).orEmpty().orBlankIfUnknown()
+                val mediaStoreArtist = cursor.getString(artistIndex).orEmpty().orBlankIfUnknown()
+                val mediaStoreAlbum = cursor.getString(albumIndex).orEmpty()
+                val durationMs = cursor.getLong(durationIndex)
+                val dateAdded = cursor.getLong(dateAddedIndex)
 
-                    // 1. Filtro fantasma
-                    if (path.isEmpty() || !File(path).exists()) continue
+                // 1. Ghost filter
+                if (path.isEmpty() || !File(path).exists()) continue
 
-                    // 2. Duración mínima
-                    if (durationMs < minDurationMs) continue
+                // 2. Minimum duration
+                if (durationMs < minDurationMs) continue
 
-                    // 3. Filtro de códec / contenedor (TwedMediaInfo)
-                    if (!isFormatAllowed(mediaInfo, path)) continue
-
-                    // 4. Extracción KTagLib (solo metadatos de usuario)
-                    val metadata = FileDescriptorHelper.useFd(path) { fd ->
-                        kTagLib.getMetadata(fd, File(path).name)
-                    }
-
-                    val propertyMap = metadata?.propertyMap
-                    val title = propertyMap?.get("TITLE")?.firstOrNull()?.takeIf { it.isNotBlank() }
-                        ?: mediaStoreTitle
-                    val artist = propertyMap?.get("ARTIST")?.firstOrNull()?.takeIf { it.isNotBlank() }
-                        ?: mediaStoreArtist
-
-                    // 5. Extracción y guardado de portada inline (idempotente).
-                    coverRepository.extractAndSaveCover(path)
-
-                    // 6. Construcción de SongEntity
-                    val entity = SongEntity(
-                        id = id,
-                        title = title,
-                        artist = artist,
-                        album = propertyMap?.get("ALBUM")?.firstOrNull()?.takeIf { it.isNotBlank() }
-                            ?: mediaStoreAlbum.takeIf { it.isNotBlank() },
-                        albumArtist = propertyMap?.get("ALBUMARTIST")?.firstOrNull()
-                            ?.takeIf { it.isNotBlank() },
-                        genre = propertyMap?.get("GENRE")?.firstOrNull()?.takeIf { it.isNotBlank() },
-                        composer = propertyMap?.get("COMPOSER")?.firstOrNull()
-                            ?.takeIf { it.isNotBlank() },
-                        lyrics = propertyMap?.get("LYRICS")?.firstOrNull()?.takeIf { it.isNotBlank() },
-                        trackNumber = propertyMap?.get("TRACKNUMBER")?.firstOrNull()?.parseSlashFirst(),
-                        discNumber = propertyMap?.get("DISCNUMBER")?.firstOrNull()?.parseSlashFirst(),
-                        year = propertyMap?.get("DATE")?.firstOrNull()?.parseYear(),
-                        duration = durationMs,
-                        path = path,
-                        bitrate = metadata?.audioProperties?.bitrate,
-                        sampleRate = metadata?.audioProperties?.sampleRate,
-                        channels = metadata?.audioProperties?.channelCount,
-                        dateAdded = dateAdded
-                    )
-
-                    batch += entity
-
-                    // 7. Emitir lote cuando alcanza el tamaño configurado
-                    if (batch.size >= batchSize) {
-                        emit(ArrayList(batch))
-                        batch.clear()
-                    }
+                // 3. KTagLib extraction (user metadata only)
+                val metadata = FileDescriptorHelper.useFd(path) { fd ->
+                    kTagLib.getMetadata(fd, File(path).name)
                 }
 
-                // Emitir el último lote si quedó algo pendiente
-                if (batch.isNotEmpty()) {
+                val propertyMap = metadata?.propertyMap
+                val title = propertyMap?.get("TITLE")?.firstOrNull()?.takeIf { it.isNotBlank() }
+                    ?: mediaStoreTitle
+                val artist = propertyMap?.get("ARTIST")?.firstOrNull()?.takeIf { it.isNotBlank() }
+                    ?: mediaStoreArtist
+
+                // 4. Inline cover extraction and storage (idempotent).
+                coverRepository.extractAndSaveCover(path)
+
+                // 5. Build SongEntity
+                val entity = SongEntity(
+                    id = id,
+                    title = title,
+                    artist = artist,
+                    album = propertyMap?.get("ALBUM")?.firstOrNull()?.takeIf { it.isNotBlank() }
+                        ?: mediaStoreAlbum.takeIf { it.isNotBlank() },
+                    albumArtist = propertyMap?.get("ALBUMARTIST")?.firstOrNull()
+                        ?.takeIf { it.isNotBlank() },
+                    genre = propertyMap?.get("GENRE")?.firstOrNull()?.takeIf { it.isNotBlank() },
+                    composer = propertyMap?.get("COMPOSER")?.firstOrNull()
+                        ?.takeIf { it.isNotBlank() },
+                    lyrics = propertyMap?.get("LYRICS")?.firstOrNull()?.takeIf { it.isNotBlank() },
+                    trackNumber = propertyMap?.get("TRACKNUMBER")?.firstOrNull()?.parseSlashFirst(),
+                    discNumber = propertyMap?.get("DISCNUMBER")?.firstOrNull()?.parseSlashFirst(),
+                    year = propertyMap?.get("DATE")?.firstOrNull()?.parseYear(),
+                    duration = durationMs,
+                    path = path,
+                    bitrate = metadata?.audioProperties?.bitrate,
+                    sampleRate = metadata?.audioProperties?.sampleRate,
+                    channels = metadata?.audioProperties?.channelCount,
+                    dateAdded = dateAdded
+                )
+
+                batch += entity
+
+                // 6. Emit the batch once it reaches the configured size
+                if (batch.size >= batchSize) {
                     emit(ArrayList(batch))
                     batch.clear()
                 }
+            }
+
+            // Emit the final partial batch if anything is pending
+            if (batch.isNotEmpty()) {
+                emit(ArrayList(batch))
+                batch.clear()
             }
         }
     }.flowOn(Dispatchers.IO)
 
     /**
-     * Abre [path] con MediaInfo y comprueba contenedor + códec
-     * contra [SupportedAudioFormats]. Reutiliza [mediaInfo] entre
-     * llamadas (closeFile al terminar).
-     */
-    private fun isFormatAllowed(mediaInfo: TwedMediaInfo, path: String): Boolean {
-        if (!mediaInfo.open(path)) return false
-        try {
-            if (!mediaInfo.isRecognized) return false
-            if (mediaInfo.countStreams(StreamKind.AUDIO) < 1) return false
-
-            val container = mediaInfo.getGeneral(General.FORMAT)
-            val codec = mediaInfo.get(StreamKind.AUDIO, 0, Audio.FORMAT)
-            return SupportedAudioFormats.isAllowed(container, codec)
-        } finally {
-            mediaInfo.closeFile()
-        }
-    }
-
-    /**
-     * Borra de Room las filas cuyo path ya no existe en disco y
-     * elimina también sus archivos de portada asociados. Detecta
-     * canciones eliminadas por otra app o por el usuario desde un
-     * explorador de archivos.
+     * Deletes from Room the rows whose path no longer exists on disk
+     * and also removes their associated cover files. Detects songs
+     * deleted by another app or by the user from a file explorer.
      */
     private suspend fun cleanDeletedFiles() {
         val snapshot = songDao.getAll().first()
@@ -437,17 +402,17 @@ class AudioRepository @Inject constructor(
         }
         if (toDelete.isEmpty()) return
 
-        // Borrar portadas asociadas antes de las filas
+        // Delete associated covers before the rows
         toDelete.forEach { coverRepository.deleteCover(it.path) }
 
-        // Borrar filas en chunks para no exceder límites de SQLite
+        // Delete rows in chunks to stay within SQLite limits
         toDelete.map { it.id }.chunked(500).forEach { chunk ->
             songDao.deleteByIds(chunk)
         }
     }
 
     // =========================================================================
-    // ContentObserver con debounce
+    // ContentObserver with debounce
     // =========================================================================
 
     private val mediaStoreObserver = object : ContentObserver(mainHandler) {
@@ -456,12 +421,12 @@ class AudioRepository @Inject constructor(
         }
 
         override fun onChange(selfChange: Boolean, uri: Uri?) {
-            // Cancela cualquier re-escaneo previamente programado y
-            // programa uno nuevo dentro de 1.5s. Así una ráfaga de
-            // cambios (ej: descarga de varias canciones) se resuelve
-            // con un único escaneo incremental al final.
-            // **Sin throttling**: el observer es crítico para detectar
-            // cambios en caliente mientras la app está abierta.
+            // Cancel any previously scheduled re-scan and schedule a
+            // new one 1.5s later. This way a burst of changes (e.g.
+            // several songs downloaded) resolves into a single
+            // incremental scan at the end.
+            // **Unthrottled**: the observer is critical for detecting
+            // hot changes while the app is open.
             debounceJob?.cancel()
             debounceJob = scope.launch {
                 delay(debounceMillis)
@@ -471,23 +436,23 @@ class AudioRepository @Inject constructor(
     }
 
     // =========================================================================
-    // Utilidades
+    // Utilities
     // =========================================================================
 
     private fun epochSecondsNow(): Long = System.currentTimeMillis() / 1000L
 }
 
 /**
- * Extrae la parte numérica antes de la "/" en strings tipo "3/12"
- * (TRACKNUMBER o DISCNUMBER). Si no hay "/", parsea el string
- * completo. Retorna null si no es parseable.
+ * Extracts the numeric part before the "/" in strings like "3/12"
+ * (TRACKNUMBER or DISCNUMBER). If there is no "/", parses the whole
+ * string. Returns null when not parseable.
  */
 private fun String.parseSlashFirst(): Int? =
     substringBefore("/").trim().toIntOrNull()
 
 /**
- * Extrae los primeros 4 dígitos válidos del string como año,
- * restringido al rango 1900-2100.
+ * Extracts the first 4 valid digits of the string as a year,
+ * restricted to the 1900-2100 range.
  */
 private fun String.parseYear(): Int? {
     val digits = filter { it.isDigit() }
@@ -497,18 +462,17 @@ private fun String.parseYear(): Int? {
 }
 
 /**
- * Normaliza el centinela `MediaStore.UNKNOWN_STRING` (`"<unknown>"`)
- * a vacío. También convierte a vacío cualquier string en blanco.
+ * Normalizes the `MediaStore.UNKNOWN_STRING` sentinel (`"<unknown>"`)
+ * to blank. Also converts any blank string to blank.
  *
- * MediaStore rellena con `"<unknown>"` las columnas `TITLE` y `ARTIST`
- * cuando el archivo no tiene esos tags. Al normalizarlo aquí, el
- * modelo de dominio llega con strings vacíos a la capa de UI, donde
- * TrackRow y otros componentes aplican los fallbacks localizados
- * ("Unknown Track", "Unknown Artist", etc.) sin tener que conocer
- * este centinela específico.
+ * MediaStore fills the `TITLE` and `ARTIST` columns with `"<unknown>"`
+ * when the file has no such tags. By normalizing it here, the domain
+ * model reaches the UI layer with empty strings, where TrackRow and
+ * other components apply their localized fallbacks without needing
+ * to know this specific sentinel.
  *
- * La comparación ignora mayúsculas/minúsculas para cubrir variantes
- * ocasionales del scanner.
+ * The comparison is case-insensitive to cover occasional scanner
+ * variants.
  */
 private fun String.orBlankIfUnknown(): String =
     if (this.isBlank() || this.equals("<unknown>", ignoreCase = true)) "" else this

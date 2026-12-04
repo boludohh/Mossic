@@ -2,12 +2,12 @@
 
 ## Purpose
 
-This document describes the repository structure and the responsibility of each project file in the inspected archive. All paths are relative to the repository root (`./`). Descriptions are based on the files and directory organization present in this snapshot.
+This document describes the repository structure and the responsibility of each project-owned file in the inspected archive. All paths are relative to the repository root (`./`). Descriptions are based on the files and directory organization present in this snapshot.
 
 ## Scope
 
 - Only project-owned files are documented, including source code, Android resources, build configuration, native libraries and documentation.
-- `.git/` and `third_party/` are excluded, including their contents.
+- `.git/`, `third-party/` and `third_party/` are excluded, including their contents.
 - Bundled native runtime libraries under `app/src/main/jniLibs/` are included because they are stored in the application module.
 - Generated build outputs and files not present in the supplied archive are not listed.
 
@@ -17,19 +17,48 @@ This document describes the repository structure and the responsibility of each 
 |---|---|
 | `.github/workflows/` | GitHub Actions workflows for Android and native builds. |
 | `app/` | Android application module, Kotlin source, JNI bridge, native runtime libraries and resources. |
+| `branding/` | Source vector artwork and raster exports for the Mossic isotype and horizontal lockups. |
 | `app/src/main/kotlin/.../core/` | Shared application infrastructure: audio formats, data repositories, database, preferences, design system, locale, models, permissions and utilities. |
 | `app/src/main/kotlin/.../feature/` | Application features, playback, search, onboarding and library screens. |
 | `app/src/main/jni/` | C/C++ JNI bridge between Kotlin and the embedded libmpv engine. |
+| `third-party/` | Vendored upstream mpv source and Android build scripts; excluded from this project-owned file inventory. |
 | `app/src/main/jniLibs/` | Prebuilt native shared libraries packaged for supported Android ABIs. |
 | `app/src/main/res/` | Android drawable, font, launcher, string and theme resources. |
 | `gradle/` | Gradle Wrapper files and centralized dependency version catalog. |
+
+## Playback engine status
+
+Mossic's active playback backend is **libmpv**, integrated through the project's JNI bridge. The previous BASS Audio Library playback backend has been migrated out of the active playback path.
+
+The current integration is organized as follows:
+
+- `app/src/main/kotlin/is/xyz/mpv/MPVLib.kt` exposes the Kotlin-facing JNI API and event/log observer interfaces.
+- `app/src/main/jni/` implements native mpv lifecycle management, commands, property access/observation, event dispatch and logging.
+- `app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt` adapts libmpv to the Media3 `Player` contract.
+- `app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/PlaybackService.kt` owns the Media3 media-library service/session and coordinates Android playback-service responsibilities.
+
+The maintainer reports that the completed backend migration was validated with runtime tests on a physical Android device. This is a project-status statement supplied by the maintainer; the ZIP itself is a static source snapshot and does not contain those runtime test results.
+
+**Migration completion does not mean full libmpv feature coverage.** The application currently integrates the functionality exposed by its own Kotlin/JNI adapter and playback flow; it does not claim to expose or implement every capability available in libmpv. Tempo/pitch processing (including `scaletempo2` and Rubber Band integration) and an application-level equalizer are not documented as implemented features in this snapshot. Their future implementation and release scope remain separate work.
 
 ## File inventory
 
 ### `.github/workflows/`
 
-- **`.github/workflows/build-native.yml`** — Builds the native mpv-related components in the GitHub Actions environment.
+- **`.github/workflows/build-native.yml`** — Builds the native mpv/FFmpeg runtime libraries and the `libplayer` JNI bridge for the configured Android ABIs, using the vendored mpv source and Android build scripts.
 - **`.github/workflows/build.yml`** — Runs the Android application build workflow and publishes its configured CI artifacts.
+
+### `branding/isotype/`
+
+- **`branding/isotype/mossic-isotype.svg`** — Editable vector source for the Mossic standalone isotype.
+- **`branding/isotype/mossic-isotype-p.png`** — Raster export of the standalone Mossic isotype.
+
+### `branding/lockups-horizontal/`
+
+- **`branding/lockups-horizontal/mossic-lockup-horizontal.svg`** — Editable vector source for the horizontal Mossic logo lockup.
+- **`branding/lockups-horizontal/mossic-lockup-horizontal-p.png`** — Raster export of the horizontal Mossic logo lockup.
+- **`branding/lockups-horizontal/mossic-lockup-horizontal-background.svg`** — Editable vector source for the horizontal lockup variant with its background treatment.
+- **`branding/lockups-horizontal/mossic-lockup-horizontal-background-p.png`** — Raster export of the horizontal lockup variant with its background treatment.
 
 ### Repository root
 
@@ -59,15 +88,15 @@ This document describes the repository structure and the responsibility of each 
 
 - **`app/src/main/jni/Android.mk`** — Defines the Android NDK module build configuration for the JNI/native sources.
 - **`app/src/main/jni/Application.mk`** — Configures NDK application-wide build settings such as target ABIs and native toolchain options.
-- **`app/src/main/jni/event.cpp`** — Implements the native mpv event loop and dispatches mpv events to the JNI-facing layer.
+- **`app/src/main/jni/event.cpp`** — Runs the native mpv event loop and forwards property changes, mpv events and log messages to the Kotlin-facing `MPVLib` callbacks.
 - **`app/src/main/jni/event.h`** — Declares interfaces and types used by the native mpv event handling implementation.
 - **`app/src/main/jni/globals.h`** — Declares shared native state and global references used by the JNI bridge.
 - **`app/src/main/jni/jni_utils.cpp`** — Implements JNI helper routines used to convert values and interact with the Java/Kotlin runtime.
 - **`app/src/main/jni/jni_utils.h`** — Declares JNI helper routines shared by the native bridge source files.
 - **`app/src/main/jni/log.cpp`** — Implements native logging helpers and forwards native diagnostics to Android logging.
 - **`app/src/main/jni/log.h`** — Declares native logging helpers used by the JNI implementation.
-- **`app/src/main/jni/main.cpp`** — Implements the main JNI bridge for initializing, controlling and releasing the embedded mpv instance.
-- **`app/src/main/jni/property.cpp`** — Implements native mpv property access and observation support exposed through JNI.
+- **`app/src/main/jni/main.cpp`** — Implements the main JNI entry points for creating, initializing, controlling and destroying the embedded mpv instance; it also prepares the Android/FFmpeg JNI environment.
+- **`app/src/main/jni/property.cpp`** — Implements JNI accessors for typed mpv properties, string options, property observation and node-valued property retrieval.
 
 ### `app/src/main/jniLibs/arm64-v8a/`
 
@@ -207,7 +236,7 @@ This document describes the repository structure and the responsibility of each 
 
 ### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapts the native libmpv engine to the Media3 Player/SimpleBasePlayer contract.
+- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapts the native libmpv playback engine to Media3's `Player`/`SimpleBasePlayer` contract and translates engine state/events for the Android media session.
 
 ### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/`
 
@@ -275,7 +304,7 @@ This document describes the repository structure and the responsibility of each 
 
 ### `app/src/main/kotlin/is/xyz/mpv/`
 
-- **`app/src/main/kotlin/is/xyz/mpv/MPVLib.kt`** — Declares the Kotlin-facing API for the native libmpv JNI bridge, including commands, properties and event callbacks.
+- **`app/src/main/kotlin/is/xyz/mpv/MPVLib.kt`** — Loads the `mpv` and `player` native libraries and declares the Kotlin-facing JNI API for mpv lifecycle, commands, typed properties, property observation, events and log callbacks.
 
 ### `app/src/main/res/drawable/`
 
@@ -389,7 +418,7 @@ This document describes the repository structure and the responsibility of each 
 
 ### `docs/architecture/`
 
-- **`docs/architecture/FILES-es.md`** — Project file associated with docs/architecture.
+- **`docs/architecture/FILES-es.md`** — Spanish-language companion to this repository file inventory.
 
 ### `gradle/`
 

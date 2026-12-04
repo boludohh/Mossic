@@ -7,7 +7,7 @@ Este documento describe la estructura del repositorio y la responsabilidad de ca
 ## Alcance
 
 - Se documentan los archivos propios del proyecto, incluidos código fuente, recursos Android, configuración de compilación, bibliotecas nativas y documentación.
-- Se excluyen `.git/` y `third_party/`, incluidos todos sus contenidos.
+- Se excluyen `.git/`, `third-party/` y `third_party/`, incluidos todos sus contenidos.
 - Se incluyen las bibliotecas nativas de ejecución ubicadas en `app/src/main/jniLibs/` porque están almacenadas dentro del módulo de la aplicación.
 - No se enumeran salidas de compilación generadas ni archivos que no estén presentes en el archivo ZIP proporcionado.
 
@@ -17,19 +17,48 @@ Este documento describe la estructura del repositorio y la responsabilidad de ca
 |---|---|
 | `.github/workflows/` | Flujos de GitHub Actions para las compilaciones Android y nativas. |
 | `app/` | Módulo Android: código Kotlin, puente JNI, bibliotecas nativas y recursos. |
+| `branding/` | Archivos vectoriales fuente y exportaciones rasterizadas del isotipo y las composiciones horizontales de Mossic. |
 | `app/src/main/kotlin/.../core/` | Infraestructura compartida: formatos de audio, repositorios, base de datos, preferencias, sistema de diseño, idioma, modelos, permisos y utilidades. |
 | `app/src/main/kotlin/.../feature/` | Funciones de la aplicación, reproducción, búsqueda, onboarding y pantallas de biblioteca. |
 | `app/src/main/jni/` | Puente JNI C/C++ entre Kotlin y el motor libmpv integrado. |
+| `third-party/` | Código fuente upstream de mpv y scripts de compilación Android incorporados al repositorio; se excluyen del inventario de archivos propios del proyecto. |
 | `app/src/main/jniLibs/` | Bibliotecas compartidas nativas precompiladas y empaquetadas para las ABI Android admitidas. |
 | `app/src/main/res/` | Recursos Android de tipo drawable, fuentes, launcher, cadenas y temas. |
 | `gradle/` | Archivos de Gradle Wrapper y catálogo centralizado de versiones de dependencias. |
+
+## Estado del motor de reproducción
+
+El backend de reproducción activo de Mossic es **libmpv**, integrado mediante el puente JNI del proyecto. La migración desde BASS Audio Library ya se completó y BASS dejó de formar parte de la ruta activa de reproducción.
+
+La integración actual se organiza de la siguiente manera:
+
+- `app/src/main/kotlin/is/xyz/mpv/MPVLib.kt` expone la API JNI desde Kotlin y las interfaces observadoras de eventos y registros.
+- `app/src/main/jni/` implementa el ciclo de vida nativo de mpv, la ejecución de comandos, el acceso/observación de propiedades, el despacho de eventos y el registro de mensajes.
+- `app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt` adapta libmpv al contrato `Player` de Media3.
+- `app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/PlaybackService.kt` aloja el servicio/sesión multimedia de Media3 y coordina las responsabilidades de reproducción de Android.
+
+El responsable del proyecto informa que la migración completa del backend fue validada mediante pruebas de runtime en un dispositivo Android físico. Esta declaración describe el estado comunicado por el responsable; el ZIP es una instantánea estática del código fuente y no incluye los resultados de esas pruebas.
+
+**Completar la migración no significa cubrir todas las funciones de libmpv.** La aplicación integra actualmente las capacidades expuestas por su propio adaptador Kotlin/JNI y por el flujo de reproducción; no afirma exponer ni implementar todas las posibilidades de libmpv. El procesamiento de tempo/tono (incluida la integración de `scaletempo2` y Rubber Band) y un ecualizador propio de la aplicación no se documentan como funciones implementadas en esta instantánea. Su implementación futura y su inclusión en una versión pública son trabajos independientes.
 
 ## Archivos
 
 ### `.github/workflows/`
 
-- **`.github/workflows/build-native.yml`** — Compila los componentes nativos relacionados con mpv en el entorno de GitHub Actions.
+- **`.github/workflows/build-native.yml`** — Compila las bibliotecas nativas de mpv/FFmpeg y el puente JNI `libplayer` para las ABI Android configuradas, utilizando el código fuente de mpv y los scripts Android incorporados al repositorio.
 - **`.github/workflows/build.yml`** — Ejecuta el flujo de compilación de la aplicación Android y publica los artefactos de CI configurados.
+
+### `branding/isotype/`
+
+- **`branding/isotype/mossic-isotype.svg`** — Archivo vectorial editable del isotipo independiente de Mossic.
+- **`branding/isotype/mossic-isotype-p.png`** — Exportación rasterizada del isotipo independiente de Mossic.
+
+### `branding/lockups-horizontal/`
+
+- **`branding/lockups-horizontal/mossic-lockup-horizontal.svg`** — Archivo vectorial editable de la composición horizontal del logotipo de Mossic.
+- **`branding/lockups-horizontal/mossic-lockup-horizontal-p.png`** — Exportación rasterizada de la composición horizontal del logotipo de Mossic.
+- **`branding/lockups-horizontal/mossic-lockup-horizontal-background.svg`** — Archivo vectorial editable de la variante horizontal con tratamiento de fondo.
+- **`branding/lockups-horizontal/mossic-lockup-horizontal-background-p.png`** — Exportación rasterizada de la variante horizontal con tratamiento de fondo.
 
 ### Raíz del repositorio
 
@@ -59,15 +88,15 @@ Este documento describe la estructura del repositorio y la responsabilidad de ca
 
 - **`app/src/main/jni/Android.mk`** — Define la configuración de compilación del módulo NDK de Android para las fuentes JNI/nativas.
 - **`app/src/main/jni/Application.mk`** — Configura opciones globales de compilación NDK, como las ABI objetivo y opciones de la cadena de herramientas nativa.
-- **`app/src/main/jni/event.cpp`** — Implementa el bucle nativo de eventos de mpv y despacha sus eventos a la capa JNI.
+- **`app/src/main/jni/event.cpp`** — Ejecuta el bucle nativo de eventos de mpv y envía cambios de propiedades, eventos y mensajes de registro a los callbacks de `MPVLib` en Kotlin.
 - **`app/src/main/jni/event.h`** — Declara interfaces y tipos utilizados por la implementación nativa de gestión de eventos de mpv.
 - **`app/src/main/jni/globals.h`** — Declara el estado nativo compartido y las referencias globales utilizadas por el puente JNI.
 - **`app/src/main/jni/jni_utils.cpp`** — Implementa utilidades JNI para convertir valores e interactuar con el entorno de ejecución Java/Kotlin.
 - **`app/src/main/jni/jni_utils.h`** — Declara las utilidades JNI compartidas por los archivos fuente del puente nativo.
 - **`app/src/main/jni/log.cpp`** — Implementa utilidades de registro nativo y envía diagnósticos a los registros de Android.
 - **`app/src/main/jni/log.h`** — Declara las utilidades de registro nativo utilizadas por la implementación JNI.
-- **`app/src/main/jni/main.cpp`** — Implementa el puente JNI principal para inicializar, controlar y liberar la instancia integrada de mpv.
-- **`app/src/main/jni/property.cpp`** — Implementa el acceso y la observación de propiedades nativas de mpv expuestos mediante JNI.
+- **`app/src/main/jni/main.cpp`** — Implementa los puntos de entrada JNI para crear, inicializar, controlar y destruir la instancia integrada de mpv; también prepara el entorno JNI de Android/FFmpeg.
+- **`app/src/main/jni/property.cpp`** — Implementa mediante JNI el acceso a propiedades tipadas de mpv, las opciones de texto, la observación de propiedades y la obtención de propiedades de tipo node.
 
 ### `app/src/main/jniLibs/arm64-v8a/`
 
@@ -207,11 +236,11 @@ Este documento describe la estructura del repositorio y la responsabilidad de ca
 
 ### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapta el motor nativo libmpv al contrato Player/SimpleBasePlayer de Media3.
+- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapta el motor de reproducción nativo libmpv al contrato `Player`/`SimpleBasePlayer` de Media3 y traduce el estado/eventos del motor para la sesión multimedia Android.
 
 ### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/PlaybackService.kt`** — Aloja el servicio y la sesión multimedia, posee el adaptador del reproductor y coordina el comportamiento de reproducción.
+- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/PlaybackService.kt`** — Aloja el servicio/sesión multimedia de Media3, posee `MpvPlayerAdapter` y coordina el foco de audio, la reproducción en segundo plano, la sincronización de la cola y el seguimiento del historial.
 
 ### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/ui/`
 
@@ -275,7 +304,7 @@ Este documento describe la estructura del repositorio y la responsabilidad de ca
 
 ### `app/src/main/kotlin/is/xyz/mpv/`
 
-- **`app/src/main/kotlin/is/xyz/mpv/MPVLib.kt`** — Declara la API Kotlin del puente JNI de libmpv, incluidos comandos, propiedades y callbacks de eventos.
+- **`app/src/main/kotlin/is/xyz/mpv/MPVLib.kt`** — Carga las bibliotecas nativas `mpv` y `player` y declara la API JNI desde Kotlin para el ciclo de vida de mpv, comandos, propiedades tipadas, observación de propiedades, eventos y callbacks de registros.
 
 ### `app/src/main/res/drawable/`
 
