@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import `is`.xyz.mpv.MPVLib
 import kotlin.math.max
+import kotlin.math.pow
 
 /**
  * Media3 Player adapter backed by libmpv.
@@ -49,6 +50,28 @@ import kotlin.math.max
  * - Library updates that leave the loadable paths unchanged never touch mpv, and
  *   a rebuild never starts playback while the engine is idle: preparing the queue
  *   must not open a track the user did not select.
+ *
+ * ## Audio processing (tempo / pitch / vinyl mode)
+ * [setAudioProcessing] is the single entry point and [applyAudioProcessing] the
+ * single place that maps settings onto mpv, so a second processing engine can be
+ * added later without touching the rest of the adapter.
+ *
+ * The current engine is mpv's built-in `scaletempo2`, which mpv inserts
+ * automatically when `audio-pitch-correction` is enabled and playback speed or
+ * pitch differ from normal:
+ * - Tempo maps to the `speed` property.
+ * - Independent pitch maps to the `pitch` property, a frequency factor that does
+ *   not affect playback speed. Semitones convert as `2^(semitones/12)`.
+ * - Vinyl mode disables `audio-pitch-correction` and forces `pitch` to 1.0, so
+ *   resampling makes pitch follow speed. The requested semitone value is kept in
+ *   the field and restored when vinyl mode is turned off.
+ *
+ * Settings are written as global properties (not file-local options) and are
+ * re-applied on every file load, so no per-file or next-file option reset can
+ * silently drop them.
+ *
+ * Note: `time-pos` and `duration` remain in the file timeline, so tempo changes
+ * how fast the reported position advances, not the reported duration.
  *
  * ## Threading
  * All mutable state is touched only from the player Looper.
@@ -89,6 +112,18 @@ class MpvPlayerAdapter(
     private var ducked: Boolean = false
     private var released: Boolean = false
     private var mpvReady: Boolean = false
+
+    /** Requested tempo factor, already clamped to the supported range. */
+    private var tempo: Double = 1.0
+
+    /**
+     * Requested independent pitch shift in semitones, already clamped. Kept even
+     * while [vinylMode] is enabled so it can be restored afterwards.
+     */
+    private var pitchSemitones: Double = 0.0
+
+    /** When true, pitch follows playback speed instead of being preserved. */
+    private var vinylMode: Boolean = false
 
     private val handler = Handler(looper)
 
@@ -216,6 +251,7 @@ class MpvPlayerAdapter(
         MPVLib.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
 
         applyVolume()
+        applyAudioProcessing()
         Log.i(TAG, "libmpv initialised")
     }
 
@@ -223,6 +259,27 @@ class MpvPlayerAdapter(
         if (!mpvReady) return
         MPVLib.setPropertyDouble("volume", if (ducked) DUCK_VOLUME else 100.0)
     }
+
+    /**
+     * Writes the current audio-processing settings to mpv. Idempotent, so it can
+     * also run after every file load without side effects.
+     *
+     * Order matters only for convergence: with vinyl mode on, disabling pitch
+     * correction while pitch is still altered would keep the correction filter
+     * alive, and forcing pitch back to 1.0 right after removes it.
+     */
+    private fun applyAudioProcessing() {
+        if (!mpvReady) return
+        MPVLib.setPropertyBoolean("audio-pitch-correction", !vinylMode)
+        MPVLib.setPropertyDouble("speed", tempo)
+        MPVLib.setPropertyDouble(
+            "pitch",
+            if (vinylMode) 1.0 else semitonesToFactor(pitchSemitones)
+        )
+    }
+
+    /** Converts a semitone shift into the frequency factor mpv expects. */
+    private fun semitonesToFactor(semitones: Double): Double = 2.0.pow(semitones / 12.0)
 
     // =========================================================================
     // State reported to Media3
@@ -375,6 +432,30 @@ class MpvPlayerAdapter(
             if (released) return@post
             ducked = value
             applyVolume()
+        }
+    }
+
+    /**
+     * Applies the audio-processing settings in one step, so tempo, pitch and
+     * vinyl mode can never be observed in a half-updated combination.
+     *
+     * Values outside the supported ranges are clamped: tempo to
+     * [TEMPO_MIN]..[TEMPO_MAX] and pitch to
+     * [PITCH_SEMITONES_MIN]..[PITCH_SEMITONES_MAX].
+     *
+     * @param tempo Playback speed factor (1.0 = original speed).
+     * @param pitchSemitones Independent pitch shift in semitones, ignored while
+     *   [vinylMode] is true but remembered for when it is turned off.
+     * @param vinylMode When true, pitch follows speed (vinyl/tape behaviour).
+     */
+    fun setAudioProcessing(tempo: Double, pitchSemitones: Double, vinylMode: Boolean) {
+        handler.post {
+            if (released) return@post
+            this.tempo = tempo.coerceIn(TEMPO_MIN, TEMPO_MAX)
+            this.pitchSemitones =
+                pitchSemitones.coerceIn(PITCH_SEMITONES_MIN, PITCH_SEMITONES_MAX)
+            this.vinylMode = vinylMode
+            applyAudioProcessing()
         }
     }
 
@@ -893,6 +974,10 @@ class MpvPlayerAdapter(
             }
             MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
                 currentPlaybackState = Player.STATE_READY
+                // Re-assert the processing settings for the new file so any
+                // option reset performed while advancing the playlist cannot
+                // leave this track playing at the default speed/pitch.
+                applyAudioProcessing()
                 publishPositionImmediately("file_loaded")
                 startPositionPolling("file_loaded")
             }
@@ -948,5 +1033,25 @@ class MpvPlayerAdapter(
 
         /** Volume (%) applied while audio focus is ducked. */
         private const val DUCK_VOLUME = 20.0
+
+        /**
+         * Supported tempo range. mpv accepts a wider `speed` range, but these
+         * are the limits Mossic exposes.
+         */
+        private const val TEMPO_MIN = 0.5
+        private const val TEMPO_MAX = 2.0
+
+        /**
+         * Supported independent pitch range in semitones (one octave down / up,
+         * i.e. frequency factors 0.5 to 2.0).
+         *
+         * mpv achieves pitch shifting by combining pitch-preserving speed change
+         * with resampling, so the usable range is bounded by scaletempo2's
+         * `min-speed` (0.25) and `max-speed` (8.0) defaults. This range stays
+         * inside them; extreme tempo + pitch combinations approach those limits
+         * and must be checked on device.
+         */
+        private const val PITCH_SEMITONES_MIN = -12.0
+        private const val PITCH_SEMITONES_MAX = 12.0
     }
 }

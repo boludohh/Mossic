@@ -17,6 +17,7 @@ import androidx.media3.session.MediaSession
 import github.boludohh.mossic.core.data.repository.AudioRepository
 import github.boludohh.mossic.core.data.repository.CoverRepository
 import github.boludohh.mossic.core.data.repository.PlaybackHistoryRepository
+import github.boludohh.mossic.core.datastore.AppPreferences
 import github.boludohh.mossic.feature.main.MainActivity
 import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import github.boludohh.mossic.feature.playback.toMediaItem
@@ -29,6 +30,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,6 +54,10 @@ import kotlinx.coroutines.withContext
  * - **Reactive playlist sync**: subscribes to the AudioRepository Flow
  *   and updates the queue when data changes, without interrupting
  *   playback.
+ * - **Audio-processing sync**: subscribes to the tempo / pitch / vinyl-mode
+ *   preferences and pushes them to the adapter. The UI writes those
+ *   preferences instead of talking to the player, so the settings also reach
+ *   the engine when the app process is recreated.
  * - **Playback history tracking**: hooks player events (start, pause,
  *   seek, song change, natural end) to [PlaybackHistoryRepository] to
  *   track playCount and completedCount.
@@ -69,6 +75,9 @@ import kotlinx.coroutines.withContext
  * are NOT used, as they caused double counting with real-time tracking.
  * The only uncovered delta when destroying the service is at most 1
  * second (the last tick duration), which is negligible.
+ *
+ * Note: tracking measures progress in the file timeline, so a tempo above
+ * 1.0 accumulates content time faster than wall-clock time.
  *
  * ## Performance optimizations
  * - Song-to-MediaItem mapping runs on `Dispatchers.IO` to avoid
@@ -99,6 +108,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** Job for the songs Flow subscription. */
     private var librarySubscriptionJob: Job? = null
+
+    /** Job for the audio-processing preferences subscription. */
+    private var audioProcessingJob: Job? = null
 
     /** Job for the real-time tracking poll. */
     private var trackingJob: Job? = null
@@ -143,6 +155,9 @@ class PlaybackService : MediaLibraryService() {
 
     @Inject
     lateinit var audioRepository: AudioRepository
+
+    @Inject
+    lateinit var appPreferences: AppPreferences
 
     // =========================================================================
     // Audio focus for mpv
@@ -433,6 +448,9 @@ class PlaybackService : MediaLibraryService() {
 
         // Subscribe to library changes to keep the playlist synchronized
         subscribeToLibraryChanges()
+
+        // Apply the stored tempo / pitch / vinyl-mode settings to the engine
+        subscribeToAudioProcessing()
     }
 
     override fun onGetSession(
@@ -453,6 +471,8 @@ class PlaybackService : MediaLibraryService() {
         // Cancel reactive subscription and tracking
         librarySubscriptionJob?.cancel()
         librarySubscriptionJob = null
+        audioProcessingJob?.cancel()
+        audioProcessingJob = null
         stopTracking()
         serviceScope.cancel()
 
@@ -478,11 +498,11 @@ class PlaybackService : MediaLibraryService() {
      * adapter's playlist every time the library changes.
      *
      * The adapter ([MpvPlayerAdapter]) internally handles:
-     - Completely replacing the playlist if the current queueId is
-       QUEUE_LIBRARY (global library queue).
-     - Reactive merge if the queueId is custom (e.g. QUEUE_TRACKS_BY_DATE):
-       updates metadata, removes deleted items, preserves order, without
-       interrupting current playback.
+     * - Completely replacing the playlist if the current queueId is
+     *   QUEUE_LIBRARY (global library queue).
+     * - Reactive merge if the queueId is custom (e.g. QUEUE_TRACKS_BY_DATE):
+     *   updates metadata, removes deleted items, preserves order, without
+     *   interrupting current playback.
      *
      * **Optimization**: the song-to-MediaItem mapping (which includes
      * disk stats to check if covers exist) runs on `Dispatchers.IO` to
@@ -505,6 +525,30 @@ class PlaybackService : MediaLibraryService() {
                     songs.map { it.toMediaItem(coverRepository) }
                 }
                 mpvPlayer.updateLibraryPlaylist(mediaItems)
+            }
+        }
+    }
+
+    /**
+     * Subscribes to the audio-processing preferences and forwards them to the
+     * engine.
+     *
+     * The three values are combined into a single emission so the adapter never
+     * receives a half-updated combination, and the first emission also applies
+     * the stored settings right after the engine is created.
+     */
+    private fun subscribeToAudioProcessing() {
+        val mpvPlayer = player ?: return
+
+        audioProcessingJob = serviceScope.launch {
+            combine(
+                appPreferences.playbackTempo,
+                appPreferences.playbackPitchSemitones,
+                appPreferences.vinylMode
+            ) { tempo, pitchSemitones, vinylMode ->
+                Triple(tempo, pitchSemitones, vinylMode)
+            }.collectLatest { (tempo, pitchSemitones, vinylMode) ->
+                mpvPlayer.setAudioProcessing(tempo, pitchSemitones, vinylMode)
             }
         }
     }
