@@ -82,12 +82,9 @@ if [ ! -d curl ]; then
 		tar -xz -C curl --strip-components=1
 fi
 
-# rubberband
-if [ ! -d rubberband ]; then
-	mkdir rubberband
-	$WGET https://github.com/breakfastquay/rubberband/archive/refs/tags/v$v_rubberband.tar.gz -O - | \
-		tar -xz -C rubberband --strip-components=1
-fi
+# rubberband is vendored at third-party/rubberband-4.0.0 and copied into deps/
+# by the native build workflow, so it is intentionally not downloaded here.
+# This guarantees the committed, auditable source is what gets compiled.
 
 # mpv
 [ ! -d mpv ] && git clone https://github.com/mpv-player/mpv

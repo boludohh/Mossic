@@ -6,6 +6,8 @@
 #
 # The mpv source is taken from third-party/mpv-0.42.0 (vendored in this repo),
 # not cloned from upstream, so the exact version stays pinned and auditable.
+# Rubber Band Library is likewise vendored at third-party/rubberband-4.0.0 and
+# copied into the build tree, so the committed source is always what compiles.
 name: Build native libraries (libmpv)
 
 on:
@@ -28,6 +30,7 @@ env:
   NDK_REVISION: '30.0.16248370'
   BUILDSCRIPTS: 'third-party/mpv-android/buildscripts'
   MPV_SOURCE: 'third-party/mpv-0.42.0'
+  RUBBERBAND_SOURCE: 'third-party/rubberband-4.0.0'
 
 jobs:
   build:
@@ -64,7 +67,7 @@ jobs:
             python3-pip python3-setuptools
           pip3 install --break-system-packages --upgrade meson
 
-      - name: Verify vendored build scripts and mpv source
+      - name: Verify vendored build scripts and sources
         run: |
           set -e
           missing=0
@@ -89,11 +92,16 @@ jobs:
             missing=1
           fi
 
+          if [ ! -f "$RUBBERBAND_SOURCE/meson.build" ]; then
+            echo "MISSING: $RUBBERBAND_SOURCE/meson.build"
+            missing=1
+          fi
+
           if [ "$missing" -ne 0 ]; then
             echo "::error::Copy the mpv-android buildscripts folder into $BUILDSCRIPTS first."
             exit 1
           fi
-          echo "Vendored build scripts and mpv source are complete."
+          echo "Vendored build scripts, mpv and rubberband sources are complete."
 
       - name: Normalize shell scripts
         run: |
@@ -154,7 +162,7 @@ jobs:
           path: |
             third-party/mpv-android/buildscripts/deps
             third-party/mpv-android/buildscripts/prefix
-          key: mpv-native-${{ matrix.arch }}-${{ hashFiles('third-party/mpv-android/buildscripts/include/depinfo.sh', 'third-party/mpv-android/buildscripts/scripts/*.sh', 'third-party/mpv-0.42.0/meson.build') }}
+          key: mpv-native-${{ matrix.arch }}-${{ hashFiles('third-party/mpv-android/buildscripts/include/depinfo.sh', 'third-party/mpv-android/buildscripts/scripts/*.sh', 'third-party/mpv-0.42.0/meson.build', 'third-party/rubberband-4.0.0/meson.build') }}
           restore-keys: |
             mpv-native-${{ matrix.arch }}-
 
@@ -167,6 +175,8 @@ jobs:
           mkdir -p deps
           rm -rf deps/mpv
           cp -a "$GITHUB_WORKSPACE/$MPV_SOURCE" deps/mpv
+          rm -rf deps/rubberband
+          cp -a "$GITHUB_WORKSPACE/$RUBBERBAND_SOURCE" deps/rubberband
           ./include/download-deps.sh
 
       - name: Build mpv and its dependencies
