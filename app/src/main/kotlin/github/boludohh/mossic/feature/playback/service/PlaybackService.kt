@@ -18,6 +18,7 @@ import github.boludohh.mossic.core.data.repository.AudioRepository
 import github.boludohh.mossic.core.data.repository.CoverRepository
 import github.boludohh.mossic.core.data.repository.PlaybackHistoryRepository
 import github.boludohh.mossic.core.datastore.AppPreferences
+import github.boludohh.mossic.core.playback.AudioProcessingEngine
 import github.boludohh.mossic.feature.main.MainActivity
 import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import github.boludohh.mossic.feature.playback.toMediaItem
@@ -54,8 +55,8 @@ import kotlinx.coroutines.withContext
  * - **Reactive playlist sync**: subscribes to the AudioRepository Flow
  *   and updates the queue when data changes, without interrupting
  *   playback.
- * - **Audio-processing sync**: subscribes to the tempo / pitch / vinyl-mode
- *   preferences and pushes them to the adapter. The UI writes those
+ * - **Audio-processing sync**: subscribes to the tempo / pitch / vinyl-mode /
+ *   engine preferences and pushes them to the adapter. The UI writes those
  *   preferences instead of talking to the player, so the settings also reach
  *   the engine when the app process is recreated.
  * - **Playback history tracking**: hooks player events (start, pause,
@@ -449,7 +450,7 @@ class PlaybackService : MediaLibraryService() {
         // Subscribe to library changes to keep the playlist synchronized
         subscribeToLibraryChanges()
 
-        // Apply the stored tempo / pitch / vinyl-mode settings to the engine
+        // Apply the stored audio-processing settings to the player
         subscribeToAudioProcessing()
     }
 
@@ -533,7 +534,7 @@ class PlaybackService : MediaLibraryService() {
      * Subscribes to the audio-processing preferences and forwards them to the
      * engine.
      *
-     * The three values are combined into a single emission so the adapter never
+     * The four values are combined into a single emission so the adapter never
      * receives a half-updated combination, and the first emission also applies
      * the stored settings right after the engine is created.
      */
@@ -544,14 +545,31 @@ class PlaybackService : MediaLibraryService() {
             combine(
                 appPreferences.playbackTempo,
                 appPreferences.playbackPitchSemitones,
-                appPreferences.vinylMode
-            ) { tempo, pitchSemitones, vinylMode ->
-                Triple(tempo, pitchSemitones, vinylMode)
-            }.collectLatest { (tempo, pitchSemitones, vinylMode) ->
-                mpvPlayer.setAudioProcessing(tempo, pitchSemitones, vinylMode)
+                appPreferences.vinylMode,
+                appPreferences.playbackEngine
+            ) { tempo, pitchSemitones, vinylMode, engine ->
+                AudioProcessingSettings(tempo, pitchSemitones, vinylMode, engine)
+            }.collectLatest { settings ->
+                mpvPlayer.setAudioProcessing(
+                    settings.tempo,
+                    settings.pitchSemitones,
+                    settings.vinylMode,
+                    settings.engine
+                )
             }
         }
     }
+
+    /**
+     * Atomic snapshot of the four audio-processing preferences, so the adapter
+     * always receives a complete, consistent combination.
+     */
+    private data class AudioProcessingSettings(
+        val tempo: Double,
+        val pitchSemitones: Double,
+        val vinylMode: Boolean,
+        val engine: AudioProcessingEngine
+    )
 
     /**
      * Session callback. For now, the default Media3 behavior is left:

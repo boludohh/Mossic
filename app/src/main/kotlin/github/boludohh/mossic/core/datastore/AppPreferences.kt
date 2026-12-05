@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import github.boludohh.mossic.core.designsystem.theme.ThemeMode
+import github.boludohh.mossic.core.playback.AudioProcessingEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -31,7 +32,7 @@ private val Context.twedMusicDataStore by preferencesDataStore(name = "twedmusic
  * - The language chosen by the user.
  * - The timestamp (epoch seconds) of the last MediaStore scan, used by the
  *   incremental scan mechanism.
- * - The playback audio-processing settings (tempo, pitch, vinyl mode).
+ * - The playback audio-processing settings (tempo, pitch, vinyl mode, engine).
  *
  * Exposes reactive Flows for Compose and suspend setters. Blocking reads exist
  * only for Activity startup (attachBaseContext / onCreate), where the value is
@@ -104,6 +105,18 @@ class AppPreferences @Inject constructor(
             prefs[KEY_VINYL_MODE] ?: false
         }
 
+    /**
+     * Selected audio-processing engine (scaletempo2 by default).
+     *
+     * The player adapter resolves availability at runtime and falls back to
+     * scaletempo2 when the native build lacks Rubber Band; the stored selection
+     * is preserved so it takes effect again once available.
+     */
+    val playbackEngine: Flow<AudioProcessingEngine> =
+        context.twedMusicDataStore.data.map { prefs ->
+            AudioProcessingEngine.fromStorageKey(prefs[KEY_PLAYBACK_ENGINE])
+        }
+
     suspend fun setSetupCompleted(completed: Boolean) {
         context.twedMusicDataStore.edit { prefs ->
             prefs[KEY_SETUP_COMPLETED] = completed
@@ -157,6 +170,13 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    /** Stores the selected audio-processing engine. */
+    suspend fun setPlaybackEngine(engine: AudioProcessingEngine) {
+        context.twedMusicDataStore.edit { prefs ->
+            prefs[KEY_PLAYBACK_ENGINE] = engine.storageKey
+        }
+    }
+
     // ===== Blocking reads, ONLY for Activity startup =====
 
     fun isSetupCompletedBlocking(): Boolean =
@@ -176,5 +196,6 @@ class AppPreferences @Inject constructor(
         private val KEY_PLAYBACK_TEMPO = doublePreferencesKey("playback_tempo")
         private val KEY_PLAYBACK_PITCH_SEMITONES = doublePreferencesKey("playback_pitch_semitones")
         private val KEY_VINYL_MODE = booleanPreferencesKey("vinyl_mode")
+        private val KEY_PLAYBACK_ENGINE = stringPreferencesKey("playback_engine")
     }
 }

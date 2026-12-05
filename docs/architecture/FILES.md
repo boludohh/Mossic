@@ -18,10 +18,10 @@ This document describes the repository structure and the responsibility of each 
 | `.github/workflows/` | GitHub Actions workflows for Android and native builds. |
 | `app/` | Android application module, Kotlin source, JNI bridge, native runtime libraries and resources. |
 | `branding/` | Source vector artwork and raster exports for the Mossic isotype and horizontal lockups. |
-| `app/src/main/kotlin/.../core/` | Shared application infrastructure: audio formats, data repositories, database, preferences, design system, locale, models, permissions and utilities. |
+| `app/src/main/kotlin/.../core/` | Shared application infrastructure: data repositories, database, preferences, design system, locale, models, permissions and utilities. |
 | `app/src/main/kotlin/.../feature/` | Application features, playback, search, onboarding and library screens. |
 | `app/src/main/jni/` | C/C++ JNI bridge between Kotlin and the embedded libmpv engine. |
-| `third-party/` | Vendored upstream mpv source and Android build scripts; excluded from this project-owned file inventory. |
+| `third-party/` | Vendored upstream mpv source, Rubber Band Library source and Android build scripts; excluded from this project-owned file inventory. |
 | `app/src/main/jniLibs/` | Prebuilt native shared libraries packaged for supported Android ABIs. |
 | `app/src/main/res/` | Android drawable, font, launcher, string and theme resources. |
 | `gradle/` | Gradle Wrapper files and centralized dependency version catalog. |
@@ -39,13 +39,28 @@ The current integration is organized as follows:
 
 The maintainer reports that the completed backend migration was validated with runtime tests on a physical Android device. This is a project-status statement supplied by the maintainer; the ZIP itself is a static source snapshot and does not contain those runtime test results.
 
-**Migration completion does not mean full libmpv feature coverage.** The application currently integrates the functionality exposed by its own Kotlin/JNI adapter and playback flow; it does not claim to expose or implement every capability available in libmpv. Tempo/pitch processing (including `scaletempo2` and Rubber Band integration) and an application-level equalizer are not documented as implemented features in this snapshot. Their future implementation and release scope remain separate work.
+**Migration completion does not mean full libmpv feature coverage.** The application currently integrates the functionality exposed by its own Kotlin/JNI adapter and playback flow; it does not claim to expose or implement every capability available in libmpv.
+
+Tempo, independent pitch and vinyl-style processing are implemented at the engine/preference layer:
+
+- `MpvPlayerAdapter` maps tempo to mpv's `speed` property, independent pitch to mpv's `pitch` property, and vinyl-style mode to disabling `audio-pitch-correction`.
+- `AppPreferences` persists tempo, pitch in semitones and vinyl-mode values.
+- `PlaybackService` forwards those persisted values to the engine.
+- No user interface exposes these controls yet; functional audio validation is deferred until the playback-processing UI is implemented.
+
+The native build workflow also builds vendored **Rubber Band Library 4.0.0** before mpv. mpv 0.42.0 detects Rubber Band through pkg-config and compiles its `af_rubberband.c` wrapper when the dependency is available. Rubber Band is built from the committed `third-party/rubberband-4.0.0/` source, not downloaded at build time. The current native prefix uses static dependencies, so no separate `librubberband.so` entry is expected in `app/src/main/jniLibs/`.
+
+Rubber Band is available as native engine capability for the next phase, but the app still uses the scaletempo2-based path by default. An application-level equalizer is not implemented.
+
+## Library indexing policy
+
+`AudioRepository` indexes every file MediaStore classifies as music, without a container/codec allowlist. The only content gate is a minimum duration of 5 seconds, read from the MediaStore `DURATION` column. The previous `SupportedAudioFormats` allowlist and the TwedMediaInfo dependency were removed.
 
 ## File inventory
 
 ### `.github/workflows/`
 
-- **`.github/workflows/build-native.yml`** — Builds the native mpv/FFmpeg runtime libraries and the `libplayer` JNI bridge for the configured Android ABIs, using the vendored mpv source and Android build scripts.
+- **`.github/workflows/build-native.yml`** — Builds the native mpv/FFmpeg runtime libraries, vendored Rubber Band Library dependency and the `libplayer` JNI bridge for the configured Android ABIs, using vendored sources and Android build scripts.
 - **`.github/workflows/build.yml`** — Runs the Android application build workflow and publishes its configured CI artifacts.
 
 ### `branding/isotype/`
@@ -128,10 +143,6 @@ The maintainer reports that the completed backend migration was validated with r
 
 - **`app/src/main/kotlin/github/boludohh/mossic/TwedMusicApp.kt`** — Defines the Android Application entry point and process-level application initialization.
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/audio/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/core/audio/SupportedAudioFormats.kt`** — Defines the audio container/codec formats Mossic recognizes when validating playable files.
-
 ### `app/src/main/kotlin/github/boludohh/mossic/core/data/remote/`
 
 - **`app/src/main/kotlin/github/boludohh/mossic/core/data/remote/DeezerClient.kt`** — Encapsulates remote Deezer requests used to retrieve artist-related information.
@@ -139,7 +150,7 @@ The maintainer reports that the completed backend migration was validated with r
 ### `app/src/main/kotlin/github/boludohh/mossic/core/data/repository/`
 
 - **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/ArtistImageRepository.kt`** — Provides access to locally cached artist images and their retrieval/storage operations.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/AudioRepository.kt`** — Coordinates access to the device audio library and synchronization of indexed tracks.
+- **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/AudioRepository.kt`** — Coordinates access to the device audio library and synchronization of indexed tracks, applying the minimum-duration indexing policy.
 - **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/CoverRepository.kt`** — Extracts and manages cached album/track cover artwork.
 - **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/PlaybackHistoryRepository.kt`** — Provides persistence access for playback history and listening records.
 - **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/PlaylistRepository.kt`** — Provides data operations for persisted playlists and their tracks.
@@ -159,7 +170,7 @@ The maintainer reports that the completed backend migration was validated with r
 
 ### `app/src/main/kotlin/github/boludohh/mossic/core/datastore/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/datastore/AppPreferences.kt`** — Stores and exposes application preferences through DataStore.
+- **`app/src/main/kotlin/github/boludohh/mossic/core/datastore/AppPreferences.kt`** — Stores and exposes application preferences through DataStore, including setup state, theme, language, last-scan timestamp and playback audio-processing settings.
 
 ### `app/src/main/kotlin/github/boludohh/mossic/core/designsystem/`
 
@@ -236,11 +247,11 @@ The maintainer reports that the completed backend migration was validated with r
 
 ### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapts the native libmpv playback engine to Media3's `Player`/`SimpleBasePlayer` contract and translates engine state/events for the Android media session.
+- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapts the native libmpv playback engine to Media3's `Player`/`SimpleBasePlayer` contract, translates engine state/events for the Android media session and maps audio-processing settings onto mpv properties.
 
 ### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/PlaybackService.kt`** — Hosts the media playback session/service, owns the player adapter and coordinates playback-related service behavior.
+- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/PlaybackService.kt`** — Hosts the media playback session/service, owns the player adapter, coordinates playback-related service behavior and forwards persisted audio-processing settings to the engine.
 
 ### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/ui/`
 
@@ -418,7 +429,7 @@ The maintainer reports that the completed backend migration was validated with r
 
 ### `docs/architecture/`
 
-- **`docs/architecture/FILES-es.md`** — Spanish-language companion to this repository file inventory.
+- **`docs/architecture/FILES-es.md`** — Spanish-language companion to this repository file inventory; pending synchronization with the latest English inventory.
 
 ### `gradle/`
 

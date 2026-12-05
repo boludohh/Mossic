@@ -11,9 +11,11 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import github.boludohh.mossic.core.playback.AudioProcessingEngine
 import `is`.xyz.mpv.MPVLib
 import kotlin.math.max
 import kotlin.math.pow
+import org.json.JSONArray
 
 /**
  * Media3 Player adapter backed by libmpv.
@@ -51,24 +53,50 @@ import kotlin.math.pow
  *   a rebuild never starts playback while the engine is idle: preparing the queue
  *   must not open a track the user did not select.
  *
- * ## Audio processing (tempo / pitch / vinyl mode)
+ * ## Audio processing (tempo / pitch / vinyl mode / engine)
  * [setAudioProcessing] is the single entry point and [applyAudioProcessing] the
- * single place that maps settings onto mpv, so a second processing engine can be
- * added later without touching the rest of the adapter.
+ * single place that maps settings onto mpv. The rest of the adapter never talks
+ * to a specific processing engine.
  *
- * The current engine is mpv's built-in `scaletempo2`, which mpv inserts
- * automatically when `audio-pitch-correction` is enabled and playback speed or
- * pitch differ from normal:
- * - Tempo maps to the `speed` property.
- * - Independent pitch maps to the `pitch` property, a frequency factor that does
- *   not affect playback speed. Semitones convert as `2^(semitones/12)`.
- * - Vinyl mode disables `audio-pitch-correction` and forces `pitch` to 1.0, so
- *   resampling makes pitch follow speed. The requested semitone value is kept in
- *   the field and restored when vinyl mode is turned off.
+ * Two engines are supported, selected via [AudioProcessingEngine]:
+ * - SCALETEMPO2 (default): mpv's built-in filter, inserted automatically when
+ *   `audio-pitch-correction` is enabled and speed/pitch differ from normal.
+ *   Tempo maps to the `speed` property; independent pitch maps to the `pitch`
+ *   property, a frequency factor that does not affect playback speed.
+ *   Semitones convert as `2^(semitones/12)`.
+ * - RUBBERBAND_R3: mpv's `rubberband` filter (Rubber Band Library, R3/finer
+ *   engine) inserted manually with a fixed label. Tempo still maps to `speed`:
+ *   the filter receives the playback-speed command and time-stretches while
+ *   preserving pitch. Independent pitch is applied INSIDE the filter via
+ *   `af-command <label> set-pitch <factor>`, so the mpv `pitch` property is
+ *   pinned to 1.0 to keep the resampler out of the pitch path.
+ *
+ * Verified against the vendored mpv 0.42.0 source:
+ * - `filters/f_output_chain.c` (`set_speed_any`): only ONE filter consumes the
+ *   speed command; user filters take priority over the automatic scaletempo2,
+ *   so a manually inserted rubberband filter never double-processes speed even
+ *   with `audio-pitch-correction=yes`.
+ * - `player/audio.c` (`update_speed_filters`): with `audio-pitch-correction=no`
+ *   the whole speed change goes to the resampler (pitch follows speed). That is
+ *   exactly vinyl mode, and it is why the Rubber Band engine must keep pitch
+ *   correction ENABLED in normal mode.
+ *
+ * Vinyl mode is orthogonal to the engine: it disables `audio-pitch-correction`,
+ * forces `pitch` to 1.0 and removes the rubberband filter, so resampling makes
+ * pitch follow speed with no time-stretching filter in the chain. The requested
+ * semitone value is kept in the field and restored when vinyl mode is turned off.
+ *
+ * Rubber Band availability is probed once at init ([probeRubberBandAvailability])
+ * because the committed libmpv binaries may predate the rubberband integration.
+ * If unavailable, the adapter falls back to scaletempo2 without overwriting the
+ * stored engine preference.
  *
  * Settings are written as global properties (not file-local options) and are
  * re-applied on every file load, so no per-file or next-file option reset can
- * silently drop them.
+ * silently drop them. While a file is active, pitch updates go through
+ * `af-command` (no filter-chain rebuild); while idle there is no runtime chain,
+ * so the filter's option entry is rebuilt instead and the next file load picks
+ * it up.
  *
  * Note: `time-pos` and `duration` remain in the file timeline, so tempo changes
  * how fast the reported position advances, not the reported duration.
@@ -124,6 +152,17 @@ class MpvPlayerAdapter(
 
     /** When true, pitch follows playback speed instead of being preserved. */
     private var vinylMode: Boolean = false
+
+    /** Requested processing engine; resolved against availability on every apply. */
+    private var engine: AudioProcessingEngine = AudioProcessingEngine.SCALETEMPO2
+
+    /**
+     * Result of the one-time init probe: true when this libmpv build exposes the
+     * `rubberband` filter with the R3 (`engine=finer`) option. When false, the
+     * adapter applies scaletempo2 regardless of [engine]; the stored preference
+     * is never rewritten, so a later binary update restores the user's choice.
+     */
+    private var rubberBandAvailable: Boolean = false
 
     private val handler = Handler(looper)
 
@@ -250,6 +289,11 @@ class MpvPlayerAdapter(
         MPVLib.observeProperty("idle-active", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         MPVLib.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
 
+        // Probe the native build once, before any processing settings are
+        // applied, so the first preference emission already knows whether the
+        // Rubber Band engine can be used on this device.
+        probeRubberBandAvailability()
+
         applyVolume()
         applyAudioProcessing()
         Log.i(TAG, "libmpv initialised")
@@ -264,22 +308,130 @@ class MpvPlayerAdapter(
      * Writes the current audio-processing settings to mpv. Idempotent, so it can
      * also run after every file load without side effects.
      *
-     * Order matters only for convergence: with vinyl mode on, disabling pitch
-     * correction while pitch is still altered would keep the correction filter
-     * alive, and forcing pitch back to 1.0 right after removes it.
+     * Engine resolution: RUBBERBAND_R3 is only applied when the init probe found
+     * the filter in this libmpv build; otherwise scaletempo2 is used. Vinyl mode
+     * behaves identically on both engines (pure resampling, no stretch filter).
      */
     private fun applyAudioProcessing() {
         if (!mpvReady) return
+
+        val useRubberBand = engine == AudioProcessingEngine.RUBBERBAND_R3 &&
+            rubberBandAvailable && !vinylMode
+
+        // Vinyl mode disables pitch correction so the resampler couples pitch to
+        // speed. In normal mode correction stays enabled for BOTH engines: mpv
+        // routes the speed command to a single filter (user filters first), so
+        // the automatic scaletempo2 stays inactive while rubberband is present.
         MPVLib.setPropertyBoolean("audio-pitch-correction", !vinylMode)
         MPVLib.setPropertyDouble("speed", tempo)
-        MPVLib.setPropertyDouble(
-            "pitch",
-            if (vinylMode) 1.0 else semitonesToFactor(pitchSemitones)
-        )
+
+        if (useRubberBand) {
+            // Pitch is handled inside the rubberband filter; the mpv `pitch`
+            // property must stay at 1.0 so the resampler does not shift pitch a
+            // second time.
+            MPVLib.setPropertyDouble("pitch", 1.0)
+            applyRubberBandFilter(semitonesToFactor(pitchSemitones))
+        } else {
+            MPVLib.setPropertyDouble(
+                "pitch",
+                if (vinylMode) 1.0 else semitonesToFactor(pitchSemitones)
+            )
+            removeRubberBandFilter()
+        }
     }
 
     /** Converts a semitone shift into the frequency factor mpv expects. */
     private fun semitonesToFactor(semitones: Double): Double = 2.0.pow(semitones / 12.0)
+
+    // =========================================================================
+    // Rubber Band filter management (player looper only)
+    // =========================================================================
+
+    /**
+     * One-time availability probe. Inserts the exact production filter string
+     * and reads the `af` option back: if this libmpv build was compiled without
+     * `af_rubberband` (or without the R3 engine option), the option parser
+     * rejects the entry and the list stays empty. The probe runs while mpv is
+     * idle, before any file is loaded, so it cannot affect audible playback.
+     */
+    private fun probeRubberBandAvailability() {
+        if (!mpvReady) return
+        MPVLib.command(arrayOf("af", "add", rubberBandFilterSpec(1.0)))
+        val available = readRubberBandPitchScale() != null
+        if (available) {
+            MPVLib.command(arrayOf("af", "clr", ""))
+        }
+        rubberBandAvailable = available
+        if (available) {
+            Log.i(TAG, "Rubber Band R3 engine available")
+        } else {
+            Log.w(TAG, "Rubber Band filter not available in this libmpv build; using scaletempo2")
+        }
+    }
+
+    /** Builds the labelled filter specification used for every insertion. */
+    private fun rubberBandFilterSpec(pitchScale: Double): String =
+        "@$RUBBERBAND_LABEL:rubberband=engine=finer:pitch-scale=$pitchScale"
+
+    /**
+     * Reads the current `pitch-scale` of our rubberband entry from the `af`
+     * option (node format, JSON through the JNI bridge). Returns null when the
+     * filter is not in the list. Mossic owns the whole audio filter chain, so
+     * label matching is sufficient.
+     */
+    private fun readRubberBandPitchScale(): Double? {
+        val json = MPVLib.getPropertyNode("af") ?: return null
+        val filters = runCatching { JSONArray(json) }.getOrNull() ?: return null
+        for (i in 0 until filters.length()) {
+            val entry = filters.optJSONObject(i) ?: continue
+            if (entry.optString("label") == RUBBERBAND_LABEL) {
+                val params = entry.optJSONObject("params")
+                return params?.optString("pitch-scale")?.toDoubleOrNull() ?: 1.0
+            }
+        }
+        return null
+    }
+
+    /**
+     * Ensures the rubberband filter processes with [pitchScale].
+     *
+     * - Absent: insert it with the current pitch so a fresh chain starts correct.
+     * - Present while a file is active: update via `af-command`, which changes
+     *   the running filter without rebuilding the chain (no audible rebuild on
+     *   slider moves). The option entry may keep an older pitch-scale; the
+     *   FILE_LOADED re-assert reconciles the runtime value on every load.
+     * - Present while idle: there is no runtime chain and `af-command` would
+     *   fail, so rebuild the option entry when the pitch changed; the next file
+     *   load creates the filter with the current value.
+     */
+    private fun applyRubberBandFilter(pitchScale: Double) {
+        val current = readRubberBandPitchScale()
+        if (current == null) {
+            MPVLib.command(arrayOf("af", "add", rubberBandFilterSpec(pitchScale)))
+            return
+        }
+        val fileActive = MPVLib.getPropertyBoolean("idle-active") != true
+        if (fileActive) {
+            MPVLib.command(
+                arrayOf("af-command", RUBBERBAND_LABEL, "set-pitch", pitchScale.toString())
+            )
+        } else if (current != pitchScale) {
+            MPVLib.command(arrayOf("af", "clr", ""))
+            MPVLib.command(arrayOf("af", "add", rubberBandFilterSpec(pitchScale)))
+        }
+    }
+
+    /**
+     * Removes the rubberband filter when the effective engine does not need it
+     * (scaletempo2 selected, vinyl mode, or unavailable native build). `af clr`
+     * clears the whole chain, which is safe because Mossic never inserts any
+     * other audio filter. No command is issued when the chain is already empty,
+     * so the scaletempo2 path adds no filter traffic compared to before.
+     */
+    private fun removeRubberBandFilter() {
+        if (readRubberBandPitchScale() == null) return
+        MPVLib.command(arrayOf("af", "clr", ""))
+    }
 
     // =========================================================================
     // State reported to Media3
@@ -436,8 +588,8 @@ class MpvPlayerAdapter(
     }
 
     /**
-     * Applies the audio-processing settings in one step, so tempo, pitch and
-     * vinyl mode can never be observed in a half-updated combination.
+     * Applies the audio-processing settings in one step, so tempo, pitch, vinyl
+     * mode and engine can never be observed in a half-updated combination.
      *
      * Values outside the supported ranges are clamped: tempo to
      * [TEMPO_MIN]..[TEMPO_MAX] and pitch to
@@ -447,14 +599,23 @@ class MpvPlayerAdapter(
      * @param pitchSemitones Independent pitch shift in semitones, ignored while
      *   [vinylMode] is true but remembered for when it is turned off.
      * @param vinylMode When true, pitch follows speed (vinyl/tape behaviour).
+     * @param engine Requested processing engine. Falls back to scaletempo2 when
+     *   Rubber Band is not available in this native build; the stored
+     *   preference is not modified.
      */
-    fun setAudioProcessing(tempo: Double, pitchSemitones: Double, vinylMode: Boolean) {
+    fun setAudioProcessing(
+        tempo: Double,
+        pitchSemitones: Double,
+        vinylMode: Boolean,
+        engine: AudioProcessingEngine
+    ) {
         handler.post {
             if (released) return@post
             this.tempo = tempo.coerceIn(TEMPO_MIN, TEMPO_MAX)
             this.pitchSemitones =
                 pitchSemitones.coerceIn(PITCH_SEMITONES_MIN, PITCH_SEMITONES_MAX)
             this.vinylMode = vinylMode
+            this.engine = engine
             applyAudioProcessing()
         }
     }
@@ -1045,13 +1206,22 @@ class MpvPlayerAdapter(
          * Supported independent pitch range in semitones (one octave down / up,
          * i.e. frequency factors 0.5 to 2.0).
          *
-         * mpv achieves pitch shifting by combining pitch-preserving speed change
-         * with resampling, so the usable range is bounded by scaletempo2's
-         * `min-speed` (0.25) and `max-speed` (8.0) defaults. This range stays
-         * inside them; extreme tempo + pitch combinations approach those limits
-         * and must be checked on device.
+         * With scaletempo2, mpv achieves pitch shifting by combining
+         * pitch-preserving speed change with resampling, so the usable range is
+         * bounded by scaletempo2's `min-speed` (0.25) and `max-speed` (8.0)
+         * defaults. This range stays inside them; extreme tempo + pitch
+         * combinations approach those limits and must be checked on device.
+         * With the Rubber Band engine the same factor is applied through the
+         * filter's `pitch-scale` (valid range 0.01 to 100), well inside its
+         * limits.
          */
         private const val PITCH_SEMITONES_MIN = -12.0
         private const val PITCH_SEMITONES_MAX = 12.0
+
+        /**
+         * Fixed label of the manually inserted rubberband filter. Used both to
+         * target `af-command` and to recognise our entry in the `af` node.
+         */
+        private const val RUBBERBAND_LABEL = "mossic_rb"
     }
 }
