@@ -588,6 +588,15 @@ class MpvPlayerAdapter(
     }
 
     /**
+     * Result of the init-time Rubber Band availability probe.
+     *
+     * The probe runs synchronously during construction on the constructing
+     * thread, so the playback service reads this immediately after creating the
+     * adapter on the same (main) looper thread. Read only from that thread.
+     */
+    fun isRubberBandAvailable(): Boolean = rubberBandAvailable
+
+    /**
      * Applies the audio-processing settings in one step, so tempo, pitch, vinyl
      * mode and engine can never be observed in a half-updated combination.
      *

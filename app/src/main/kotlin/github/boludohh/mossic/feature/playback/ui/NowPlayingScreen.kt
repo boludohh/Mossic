@@ -131,6 +131,7 @@ fun NowPlayingScreen(
     var scrubbing by remember { mutableStateOf(false) }
     var scrubProgress by remember { mutableFloatStateOf(0f) }
     var showQueue by remember { mutableStateOf(false) }
+    var showAudioProcessing by remember { mutableStateOf(false) }
 
     val displayProgress = if (scrubbing) scrubProgress else state.progress
     val progress = expandProgress.coerceIn(0f, 1f)
@@ -378,7 +379,7 @@ fun NowPlayingScreen(
                     iconRes = R.drawable.ic_edit_audio,
                     contentDescription = stringResource(R.string.cd_edit_audio),
                     size = 24.dp,
-                    onClick = { /* equalizer / edit: next phase */ }
+                    onClick = { showAudioProcessing = true }
                 )
                 NowPlayingIconButton(
                     iconRes = R.drawable.ic_lyrics_outline,
@@ -460,6 +461,17 @@ fun NowPlayingScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showAudioProcessing) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAudioProcessing = false },
+            sheetState = sheetState,
+            containerColor = MossicTheme.colors.surface
+        ) {
+            AudioProcessingSheet()
         }
     }
 }

@@ -101,4 +101,18 @@
     <string name="unknown_title">أغنية غير معروفة</string>
     <string name="unknown_artist">فنان غير معروف</string>
     <string name="track_duration_artist">%1$s · %2$s</string>
+    <!-- Temporary audio-processing test sheet -->
+    <string name="audio_processing_title">معالجة الصوت</string>
+    <string name="audio_processing_tempo">السرعة</string>
+    <string name="audio_processing_tempo_value">%1$.2f×</string>
+    <string name="audio_processing_pitch">طبقة الصوت (أنصاف الدرجات)</string>
+    <string name="audio_processing_pitch_value">%1$+.0f</string>
+    <string name="audio_processing_vinyl">وضع الفينيل</string>
+    <string name="audio_processing_engine">المحرك</string>
+    <string name="audio_processing_engine_scaletempo2">ScaleTempo2</string>
+    <string name="audio_processing_engine_rubberband">Rubber Band R3</string>
+    <string name="audio_processing_rb_available">Rubber Band: متاح</string>
+    <string name="audio_processing_rb_unavailable">Rubber Band: غير متاح (يتم استخدام ScaleTempo2)</string>
+    <string name="audio_processing_rb_unknown">Rubber Band: جارٍ التحقق…</string>
+    <string name="audio_processing_reset">إعادة ضبط السرعة وطبقة الصوت</string>
 </resources>

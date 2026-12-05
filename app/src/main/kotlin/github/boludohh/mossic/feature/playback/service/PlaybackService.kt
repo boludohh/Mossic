@@ -19,6 +19,7 @@ import github.boludohh.mossic.core.data.repository.CoverRepository
 import github.boludohh.mossic.core.data.repository.PlaybackHistoryRepository
 import github.boludohh.mossic.core.datastore.AppPreferences
 import github.boludohh.mossic.core.playback.AudioProcessingEngine
+import github.boludohh.mossic.core.playback.AudioProcessingStatus
 import github.boludohh.mossic.feature.main.MainActivity
 import github.boludohh.mossic.feature.playback.engine.MpvPlayerAdapter
 import github.boludohh.mossic.feature.playback.toMediaItem
@@ -159,6 +160,9 @@ class PlaybackService : MediaLibraryService() {
 
     @Inject
     lateinit var appPreferences: AppPreferences
+
+    @Inject
+    lateinit var audioProcessingStatus: AudioProcessingStatus
 
     // =========================================================================
     // Audio focus for mpv
@@ -426,6 +430,11 @@ class PlaybackService : MediaLibraryService() {
         val mpvPlayer = MpvPlayerAdapter(this, Looper.getMainLooper())
         mpvPlayer.addListener(playerListener)
         player = mpvPlayer
+
+        // Publish the Rubber Band probe result so the UI can show whether the
+        // engine is usable on this device (logcat is not always available).
+        // The probe ran synchronously during construction on this same thread.
+        audioProcessingStatus.setRubberBandAvailable(mpvPlayer.isRubberBandAvailable())
 
         // Tapping the notification opens MainActivity
         val sessionActivity = PendingIntent.getActivity(

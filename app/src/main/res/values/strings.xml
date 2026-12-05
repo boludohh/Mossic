@@ -101,4 +101,18 @@
     <string name="unknown_title">Titulo desconocido</string>
     <string name="unknown_artist">Artista desconocido</string>
     <string name="track_duration_artist">%1$s · %2$s</string>
+    <!-- Temporary audio-processing test sheet -->
+    <string name="audio_processing_title">Procesamiento de audio</string>
+    <string name="audio_processing_tempo">Tempo</string>
+    <string name="audio_processing_tempo_value">%1$.2f×</string>
+    <string name="audio_processing_pitch">Tono (semitonos)</string>
+    <string name="audio_processing_pitch_value">%1$+.0f</string>
+    <string name="audio_processing_vinyl">Modo vinilo</string>
+    <string name="audio_processing_engine">Motor</string>
+    <string name="audio_processing_engine_scaletempo2">ScaleTempo2</string>
+    <string name="audio_processing_engine_rubberband">Rubber Band R3</string>
+    <string name="audio_processing_rb_available">Rubber Band: disponible</string>
+    <string name="audio_processing_rb_unavailable">Rubber Band: no disponible (usando ScaleTempo2)</string>
+    <string name="audio_processing_rb_unknown">Rubber Band: comprobando…</string>
+    <string name="audio_processing_reset">Restablecer tempo y tono</string>
 </resources>
