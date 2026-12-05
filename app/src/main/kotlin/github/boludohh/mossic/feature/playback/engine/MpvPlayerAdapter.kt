@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
@@ -99,7 +100,11 @@ import org.json.JSONArray
  * it up.
  *
  * Note: `time-pos` and `duration` remain in the file timeline, so tempo changes
- * how fast the reported position advances, not the reported duration.
+ * how fast the reported position advances, not the reported duration. The tempo
+ * is also published to Media3 as [PlaybackParameters] in [getState] so remote
+ * controllers extrapolate the position at that same rate between session
+ * updates; otherwise they assume 1.0x and the displayed position jumps on every
+ * reconciliation whenever tempo differs from 1.0.
  *
  * ## Threading
  * All mutable state is touched only from the player Looper.
@@ -481,6 +486,12 @@ class MpvPlayerAdapter(
             .setPlaylist(items)
             .setCurrentMediaItemIndex(currentIndex)
             .setRepeatMode(currentRepeatMode)
+            // Publish the real tempo so Media3 controllers extrapolate position
+            // at the content-time rate between session updates. Without this they
+            // assume 1.0x and the displayed position jumps on every reconciliation
+            // whenever tempo != 1.0. Read-only: COMMAND_SET_SPEED_AND_PITCH is not
+            // advertised, so controllers cannot change it back.
+            .setPlaybackParameters(PlaybackParameters(tempo.toFloat()))
             .setContentPositionMs(currentPositionMs)
             .build()
     }
@@ -626,6 +637,10 @@ class MpvPlayerAdapter(
             this.vinylMode = vinylMode
             this.engine = engine
             applyAudioProcessing()
+            // Publish the new speed immediately so controllers update their
+            // position extrapolation without waiting for the next poll tick
+            // (which does not run while paused).
+            invalidateState()
         }
     }
 
